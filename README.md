@@ -32,7 +32,10 @@ More screenshots are in `docs/ui/`.
 
 ## How it's built
 
-![Architecture: Gmail to Pub/Sub to the Go worker, into the Spring Boot API, PostgreSQL and Redis, out to the React app](docs/architecture.png)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/architecture-dark.png">
+  <img alt="Architecture: Gmail sale emails go through Google Pub/Sub to parallel Go workers, with a retry on failure, then into the Spring Boot API, which stores orders in PostgreSQL, caches stats in Redis and serves the React dashboard" src="docs/architecture.png">
+</picture>
 
 - **Frontend** — React 19 + TypeScript, built with Vite and styled with
   Tailwind CSS. TanStack Query for data fetching, Recharts for the stats
