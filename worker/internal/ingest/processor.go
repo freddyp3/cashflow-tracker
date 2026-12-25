@@ -192,6 +192,17 @@ func (p *Processor) buildOrder(ctx context.Context, sale *parsers.ParsedSale, ms
 		return "", tracker.OrderRequest{}, err
 	}
 
+	var fees *decimal.Decimal
+	if sale.Fees != nil {
+		f, err := p.Tracker.ToCAD(ctx, *sale.Fees, sale.Currency)
+		if err != nil {
+			return "", tracker.OrderRequest{}, err
+		}
+		fees = &f
+	} else {
+		sale.Warnings = append(sale.Warnings, "platform fees not found in email")
+	}
+
 	var items []tracker.OrderItemRequest
 	productMatched := false
 	if sale.ItemTitle != nil && *sale.ItemTitle != "" {
@@ -201,9 +212,13 @@ func (p *Processor) buildOrder(ctx context.Context, sale *parsers.ParsedSale, ms
 		}
 		if m != nil {
 			productMatched = true
+			cost, err := p.Tracker.ToCAD(ctx, m.Cost, "CNY")
+			if err != nil {
+				return "", tracker.OrderRequest{}, err
+			}
 			items = append(items, tracker.OrderItemRequest{
 				ProductID: m.ProductID,
-				ItemPaid:  revenue,
+				ItemPaid:  cost,
 				ItemSize:  sale.Size,
 				Note: fmt.Sprintf("Matched '%s' -> '%s' (%.0f%% confidence)",
 					*sale.ItemTitle, m.ProductName, m.Score*100),
@@ -223,6 +238,7 @@ func (p *Processor) buildOrder(ctx context.Context, sale *parsers.ParsedSale, ms
 		Platform:         sale.Platform,
 		Revenue:          revenue,
 		Shipping:         shipping,
+		PlatformFees:     fees,
 		CustomerName:     derefOr(sale.BuyerName, "TBD"),
 		ShippingLocation: derefOr(sale.Location, "TBD"),
 		Draft:            !(sale.Price != nil && productMatched),

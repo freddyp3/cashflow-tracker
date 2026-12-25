@@ -47,9 +47,10 @@ func TestRateCachingOneCallPerCurrency(t *testing.T) {
 func TestMatchProduct(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode([]Product{
-			{ProductID: 1, ProductName: "Penguin Shirt"},
+			{ProductID: 1, ProductName: "Penguin Shirt", Cost: decimal.NewFromInt(70)},
 			{ProductID: 2, ProductName: "Denim Jacket"},
 			{ProductID: 3, ProductName: "Personal Hoodie", Kind: "personal"},
+			{ProductID: 4, ProductName: "Dragon Big Pony Polo", Kind: "one_off"},
 		})
 	}))
 	defer srv.Close()
@@ -61,7 +62,7 @@ func TestMatchProduct(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MatchProduct: %v", err)
 	}
-	if m == nil || m.ProductID != 1 || m.Score != 1.0 {
+	if m == nil || m.ProductID != 1 || m.Score != 1.0 || !m.Cost.Equal(decimal.NewFromInt(70)) {
 		t.Fatalf("substring match = %+v, want product 1 score 1.0", m)
 	}
 
@@ -87,6 +88,22 @@ func TestMatchProduct(t *testing.T) {
 	}
 	if m != nil {
 		t.Fatalf("personal product must never match, got %+v", m)
+	}
+
+	m, err = c.MatchProduct(ctx, "Ralph Lauren Dragon Big Pony Polo Size M", 0.45)
+	if err != nil {
+		t.Fatalf("MatchProduct one-off: %v", err)
+	}
+	if m == nil || m.ProductID != 4 {
+		t.Fatalf("one-off by containment = %+v, want product 4", m)
+	}
+
+	m, err = c.MatchProduct(ctx, "Dragon Big Pony Shirt", 0.45)
+	if err != nil {
+		t.Fatalf("MatchProduct similar one-off: %v", err)
+	}
+	if m != nil && m.ProductID == 4 {
+		t.Fatalf("one-off must not match a merely similar title, got %+v", m)
 	}
 }
 

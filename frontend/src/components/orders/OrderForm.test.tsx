@@ -19,6 +19,7 @@ const order = (over: Partial<Order>): Order => ({
   platform: 'Grailed',
   shipping: 12.5,
   revenue: 100,
+  platformFees: 0,
   refunded: 0,
   refundedUsed: 0,
   customerName: 'Jane Buyer',

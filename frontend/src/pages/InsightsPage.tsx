@@ -3,10 +3,16 @@
  * Each tab has a sortable stats table (top-3 margin rows highlighted, margin
  * drawn as an in-cell bar), a Revenue/Profit/Cost-togglable Monthly/Daily
  * line chart, and a shared filter bar. Tab + filters live in the URL query.
+ * One-off products share a single row until the "One-offs" filter opens them.
+ *
+ * While new filters load, the previous result stays on screen so the chart can
+ * morph into the next one; skeletons only show on the very first load. Query
+ * results therefore carry the filters they were fetched for, and rendering
+ * reads those rather than the current URL state.
  */
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
   getProductStats,
   getPlatformStats,
@@ -17,14 +23,21 @@ import {
 } from '../api/stats';
 import { getCountries, getPlatforms } from '../api/meta';
 import { getProducts } from '../api/products';
-import { Skeleton, TableSkeleton, ErrorState } from '../components/ui';
+import { Badge, Skeleton, TableSkeleton, ErrorState } from '../components/ui';
 import StatsFilters from '../components/stats/StatsFilters';
 import StatsTable, { type StatsColumn } from '../components/stats/StatsTable';
 import TimeSeriesChart, { type SeriesKey } from '../components/stats/TimeSeriesChart';
-import { parseInsights, serializeInsights, sumByPeriod, type InsightsState, type Tab } from '../components/stats/insightsState';
+import {
+  filterByProduct,
+  parseInsights,
+  rollUpOneOffs,
+  serializeInsights,
+  toTrendPoints,
+  type InsightsState,
+  type Tab,
+} from '../components/stats/insightsState';
 
-const productColumns: StatsColumn[] = [
-  { key: 'product_name', label: 'Product' },
+const productStatColumns: StatsColumn[] = [
   { key: 'units_sold', label: 'Units', format: 'number' },
   { key: 'product_total_revenue', label: 'Revenue', format: 'currency' },
   { key: 'product_total_cost', label: 'Cost', format: 'currency' },
@@ -39,6 +52,7 @@ const platformColumns: StatsColumn[] = [
   { key: 'platform', label: 'Platform' },
   { key: 'units_sold', label: 'Units', format: 'number' },
   { key: 'platform_revenue', label: 'Revenue', format: 'currency' },
+  { key: 'platform_fees', label: 'Fees', format: 'currency' },
   { key: 'platform_total_cost', label: 'Cost', format: 'currency' },
   { key: 'platform_profit', label: 'Profit', format: 'currency' },
   { key: 'platform_profit_margin', label: 'Margin', format: 'margin' },
@@ -53,6 +67,8 @@ const SERIES_DEFS: { key: SeriesKey; name: string; color: string }[] = [
   { key: 'cost', name: 'Cost', color: '#6b7280' },
 ];
 
+const CHART_LINES = SERIES_DEFS.map((s) => ({ dataKey: s.key, color: s.color, name: s.name }));
+
 const pill = (active: boolean) =>
   `px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
     active ? 'bg-amber-500 text-white' : 'bg-white text-gray-600 border border-gray-300 hover:bg-gray-50'
@@ -64,9 +80,7 @@ export default function InsightsPage() {
   const { tab, country, platform, product, granularity } = state;
   const countryParam = country || undefined;
 
-  const columns = tab === 'products' ? productColumns : platformColumns;
   const revenueKey = tab === 'products' ? 'product_total_revenue' : 'platform_revenue';
-  const marginKey = tab === 'products' ? 'product_profit_margin' : 'platform_profit_margin';
 
   const [sort, setSort] = useState<{ key: string; dir: 'asc' | 'desc' }>({ key: revenueKey, dir: 'desc' });
   const [sortTab, setSortTab] = useState<Tab>(tab);
@@ -79,6 +93,28 @@ export default function InsightsPage() {
   const update = (patch: Partial<InsightsState>) => {
     setSearchParams(serializeInsights({ ...state, ...patch }), { replace: true });
   };
+
+  const productColumns: StatsColumn[] = [
+    {
+      key: 'product_name',
+      label: 'Product',
+      render: (row) =>
+        row.one_off_count == null ? (
+          String(row.product_name)
+        ) : (
+          <button
+            type="button"
+            onClick={() => update({ product: 'one-offs' })}
+            className="font-medium text-gray-900 hover:text-amber-700"
+          >
+            One-offs
+            <Badge tone="gray" className="ml-2">{Number(row.one_off_count)} items</Badge>
+          </button>
+        ),
+    },
+    ...productStatColumns,
+  ];
+  const columns = tab === 'products' ? productColumns : platformColumns;
 
   const switchTab = (next: Tab) => {
     update({ tab: next, platform: '', product: null });
@@ -105,53 +141,49 @@ export default function InsightsPage() {
 
   const statsQuery = useQuery({
     queryKey: ['insights-stats', tab, countryParam],
-    queryFn: () => (tab === 'products' ? getProductStats(countryParam) : getPlatformStats(countryParam)),
+    queryFn: async () => ({
+      tab,
+      rows: await (tab === 'products' ? getProductStats(countryParam) : getPlatformStats(countryParam)),
+    }),
+    placeholderData: keepPreviousData,
   });
 
   const chartQuery = useQuery({
     queryKey: ['insights-time', tab, granularity, product, platform, countryParam],
-    queryFn: () =>
-      tab === 'products'
-        ? granularity === 'month'
-          ? getProductMonth(product ?? undefined, countryParam)
-          : getProductDay(product ?? undefined, countryParam)
-        : granularity === 'month'
-          ? getPlatformMonth(platform || undefined, countryParam)
-          : getPlatformDay(platform || undefined, countryParam),
+    queryFn: async () => {
+      let rows;
+      if (tab === 'products') {
+        const id = typeof product === 'number' ? product : undefined;
+        rows = await (granularity === 'month' ? getProductMonth(id, countryParam) : getProductDay(id, countryParam));
+        if (product === 'one-offs') rows = filterByProduct(rows, product);
+      } else {
+        const name = platform || undefined;
+        rows = await (granularity === 'month' ? getPlatformMonth(name, countryParam) : getPlatformDay(name, countryParam));
+      }
+      return { tab, granularity, product, platform, points: toTrendPoints(rows, granularity) };
+    },
+    placeholderData: keepPreviousData,
   });
 
-  const stats = statsQuery.data ?? [];
-  const filtered =
-    tab === 'products'
-      ? product == null
-        ? stats
-        : stats.filter((row) => Number(row.product_id) === product)
-      : platform === ''
-        ? stats
-        : stats.filter((row) => row.platform === platform);
+  const stats = statsQuery.data;
+  const tableRows = useMemo(() => {
+    if (!stats) return [];
+    if (stats.tab === 'platforms') {
+      return platform === '' ? stats.rows : stats.rows.filter((row) => row.platform === platform);
+    }
+    return product === null ? rollUpOneOffs(stats.rows) : filterByProduct(stats.rows, product);
+  }, [stats, platform, product]);
 
-  const xKey = granularity === 'month' ? 'month' : 'day';
-  const valueKeys = useMemo(() => SERIES_DEFS.map((s) => `${xKey}_${s.key}`), [xKey]);
-  // With no entity selected, the month/day views return one row per product or
-  // platform per period — collapse to one row per period so the X axis is
-  // monotonic. With a filter, rows are already per-period but still sorted.
-  const chartData = useMemo(() => {
-    const rows = chartQuery.data ?? [];
-    const unfiltered = tab === 'products' ? product == null : platform === '';
-    if (unfiltered) return sumByPeriod(rows, xKey, valueKeys);
-    return [...rows].sort((a, b) => String(a[xKey]).localeCompare(String(b[xKey])));
-  }, [chartQuery.data, tab, product, platform, xKey, valueKeys]);
-  const lines = SERIES_DEFS.map((s) => ({
-    dataKey: `${xKey}_${s.key}`,
-    color: s.color,
-    name: s.name,
-  }));
-  const subject =
-    tab === 'products'
-      ? product != null
-        ? products.find((p) => p.productId === product)?.productName ?? 'Product'
-        : 'All Products'
-      : platform || 'All Platforms';
+  const chart = chartQuery.data;
+  const subject = !chart
+    ? ''
+    : chart.tab === 'platforms'
+      ? chart.platform || 'All Platforms'
+      : chart.product === null
+        ? 'All Products'
+        : chart.product === 'one-offs'
+          ? 'One-offs'
+          : products.find((p) => p.productId === chart.product)?.productName ?? 'Product';
 
   return (
     <div>
@@ -198,18 +230,18 @@ export default function InsightsPage() {
 
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         <div className="mb-6">
-          {statsQuery.isLoading ? (
-            <TableSkeleton />
-          ) : statsQuery.isError ? (
+          {statsQuery.isError ? (
             <ErrorState onRetry={() => statsQuery.refetch()} />
+          ) : !stats ? (
+            <TableSkeleton />
           ) : (
             <StatsTable
-              data={filtered}
-              columns={columns}
+              data={tableRows}
+              columns={stats.tab === 'products' ? productColumns : platformColumns}
               sortKey={sort.key}
               sortDir={sort.dir}
               onSort={onSort}
-              highlightKey={marginKey}
+              highlightKey={stats.tab === 'products' ? 'product_profit_margin' : 'platform_profit_margin'}
             />
           )}
         </div>
@@ -248,17 +280,17 @@ export default function InsightsPage() {
           </div>
         </div>
 
-        {chartQuery.isLoading ? (
-          <Skeleton className="h-[300px]" />
-        ) : chartQuery.isError ? (
+        {chartQuery.isError ? (
           <ErrorState onRetry={() => chartQuery.refetch()} />
+        ) : !chart ? (
+          <Skeleton className="h-[300px]" />
         ) : (
           <TimeSeriesChart
-            data={chartData}
-            xKey={xKey}
-            title={`${subject} — ${granularity === 'month' ? 'Monthly' : 'Daily'} Trends`}
-            granularity={granularity}
-            lines={lines}
+            data={chart.points}
+            xKey="period"
+            title={`${subject} — ${chart.granularity === 'month' ? 'Monthly' : 'Daily'} Trends`}
+            granularity={chart.granularity}
+            lines={CHART_LINES}
             series={series}
           />
         )}

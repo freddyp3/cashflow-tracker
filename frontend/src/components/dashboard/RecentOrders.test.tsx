@@ -9,6 +9,7 @@ function order(partial: Partial<Order>): Order {
     platform: 'Grailed',
     shipping: 0,
     revenue: 100,
+    platformFees: 0,
     refunded: 0,
     refundedUsed: 0,
     customerName: 'Buyer',

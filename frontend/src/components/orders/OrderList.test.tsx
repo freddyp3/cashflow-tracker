@@ -9,6 +9,7 @@ const order = (over: Partial<Order>): Order => ({
   platform: 'Grailed',
   shipping: 10,
   revenue: 100,
+  platformFees: 7.5,
   refunded: 25,
   refundedUsed: 0,
   customerName: 'Jane Buyer',
@@ -60,7 +61,8 @@ describe('OrderList', () => {
     const cells = row.querySelectorAll('td');
     expect(cells[6].textContent).toBe('—');
     expect(screen.getByText('Refunded (CN¥)')).toBeInTheDocument();
-    expect(cells[7].textContent).toContain('CN¥25.00');
+    expect(cells[7].textContent).toBe('CA$7.50');
+    expect(cells[8].textContent).toContain('CN¥25.00');
     expect(screen.getByText(/CA\$100\.00/)).toBeInTheDocument();
   });
 

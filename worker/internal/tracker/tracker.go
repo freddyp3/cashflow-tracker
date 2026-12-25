@@ -1,6 +1,6 @@
 // Package tracker is the worker's client for the Spring Boot order-tracker
-// API: FX rates (cached per currency), the product catalog (cached once per
-// process), fuzzy product matching, and the external-ref order upsert.
+// API: FX rates (cached per currency), the product catalog, fuzzy product
+// matching, and the external-ref order upsert.
 package tracker
 
 import (
@@ -22,19 +22,22 @@ import (
 
 // Product is the subset of the Spring product entity the matcher needs.
 type Product struct {
-	ProductID   int    `json:"productId"`
-	ProductName string `json:"productName"`
-	Kind        string `json:"kind"`
+	ProductID   int             `json:"productId"`
+	ProductName string          `json:"productName"`
+	Kind        string          `json:"kind"`
+	Cost        decimal.Decimal `json:"cost"` // CNY
 }
 
 // ProductMatch is the best fuzzy match for a listing title.
 type ProductMatch struct {
 	ProductID   int
 	ProductName string
+	Cost        decimal.Decimal // CNY
 	Score       float64
 }
 
-// OrderItemRequest mirrors the Spring OrderItemRequest DTO.
+// OrderItemRequest mirrors the Spring OrderItemRequest DTO. ItemPaid is what
+// the seller paid for the item, in CAD: the stats views subtract it from revenue.
 type OrderItemRequest struct {
 	ProductID int             `json:"productId"`
 	ItemPaid  decimal.Decimal `json:"itemPaid"`
@@ -47,6 +50,7 @@ type OrderRequest struct {
 	Platform         string             `json:"platform"`
 	Revenue          decimal.Decimal    `json:"revenue"`
 	Shipping         decimal.Decimal    `json:"shipping"`
+	PlatformFees     *decimal.Decimal   `json:"platformFees,omitempty"` // nil = unknown
 	CustomerName     string             `json:"customerName"`
 	ShippingLocation string             `json:"shippingLocation"`
 	Draft            bool               `json:"draft"`
@@ -55,14 +59,13 @@ type OrderRequest struct {
 	Items            []OrderItemRequest `json:"items"`
 }
 
-// Client calls the Spring API and caches rates/products in memory.
+// Client calls the Spring API and caches rates in memory.
 type Client struct {
 	baseURL string
 	http    *http.Client
 
 	mu        sync.Mutex
 	rateCache map[string]decimal.Decimal
-	products  []Product
 }
 
 // NewClient builds a Client for the given base URL (e.g. http://localhost:8080).
@@ -125,15 +128,9 @@ func (c *Client) ToCAD(ctx context.Context, amount decimal.Decimal, currency str
 	return amount.Mul(rate).Round(2), nil
 }
 
-// Products returns the catalog, fetched once per process.
+// Products returns the matchable catalog. It is fetched per sale, not cached,
+// so a one-off added after the worker started still matches.
 func (c *Client) Products(ctx context.Context) ([]Product, error) {
-	c.mu.Lock()
-	if c.products != nil {
-		defer c.mu.Unlock()
-		return c.products, nil
-	}
-	c.mu.Unlock()
-
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/api/products", nil)
 	if err != nil {
 		return nil, err
@@ -153,24 +150,21 @@ func (c *Client) Products(ctx context.Context) ([]Product, error) {
 	if err := json.NewDecoder(resp.Body).Decode(&products); err != nil {
 		return nil, fmt.Errorf("products decode: %w", errs.ErrPermanent)
 	}
-	business := products[:0]
+	matchable := products[:0]
 	for _, p := range products {
-		// Empty kind means business (pre-kind servers); personal products are
-		// the owner's own items and must never be fuzzy-matched to a listing.
-		if p.Kind == "" || p.Kind == "business" {
-			business = append(business, p)
+		// Personal products are the owner's own items and must never be
+		// matched to a listing. Empty kind means business (pre-kind servers).
+		if p.Kind != "personal" {
+			matchable = append(matchable, p)
 		}
 	}
-	products = business
-	c.mu.Lock()
-	c.products = products
-	c.mu.Unlock()
-	return products, nil
+	return matchable, nil
 }
 
 // MatchProduct fuzzy-matches a listing title to a catalog product: direct
 // substring containment scores 1.0, otherwise 2*LCS/(len+len) as an
-// approximation of difflib's ratio; the best score >= cutoff wins.
+// approximation of difflib's ratio; the best score >= cutoff wins. One-off
+// products only match by containment.
 func (c *Client) MatchProduct(ctx context.Context, listingTitle string, cutoff float64) (*ProductMatch, error) {
 	products, err := c.Products(ctx)
 	if err != nil {
@@ -184,11 +178,13 @@ func (c *Client) MatchProduct(ctx context.Context, listingTitle string, cutoff f
 		var score float64
 		if strings.Contains(title, nameL) {
 			score = 1.0
+		} else if p.Kind == "one_off" {
+			continue // a single item: a merely similar title is a different item
 		} else {
 			score = similarity(nameL, title)
 		}
 		if score >= cutoff && (best == nil || score > best.Score) {
-			best = &ProductMatch{ProductID: p.ProductID, ProductName: name, Score: score}
+			best = &ProductMatch{ProductID: p.ProductID, ProductName: name, Cost: p.Cost, Score: score}
 		}
 	}
 	return best, nil

@@ -38,6 +38,10 @@ public class Order {
     @Column(precision = 10, scale = 2)
     private BigDecimal revenue = BigDecimal.ZERO;
 
+    /** What the platform kept (commission and payment processing) in CAD. */
+    @Column(name = "platform_fees", nullable = false, precision = 10, scale = 2)
+    private BigDecimal platformFees = BigDecimal.ZERO;
+
     /** Amount refunded to customer in CNY (Chinese Yuan) — never CAD. */
     @Column(precision = 10, scale = 2)
     private BigDecimal refunded = BigDecimal.ZERO;
@@ -105,6 +109,9 @@ public class Order {
 
     public BigDecimal getRevenue() { return revenue; }
     public void setRevenue(BigDecimal revenue) { this.revenue = revenue; }
+
+    public BigDecimal getPlatformFees() { return platformFees; }
+    public void setPlatformFees(BigDecimal platformFees) { this.platformFees = platformFees; }
 
     public BigDecimal getRefunded() { return refunded; }
     public void setRefunded(BigDecimal refunded) { this.refunded = refunded; }

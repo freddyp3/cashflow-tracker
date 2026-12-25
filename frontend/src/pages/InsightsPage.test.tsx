@@ -28,12 +28,12 @@ vi.mock('../api/products', () => ({
   getProducts: vi.fn(async () => [{ productId: 1, productName: 'Jacket' }]),
 }));
 vi.mock('../components/stats/TimeSeriesChart', () => ({
-  default: ({ data, series }: { data: unknown[]; series: string[] }) => (
-    <div data-testid="chart" data-rows={data.length} data-series={series.join(',')} />
+  default: ({ data, series, title }: { data: unknown[]; series: string[]; title: string }) => (
+    <div data-testid="chart" title={title} data-rows={data.length} data-series={series.join(',')} />
   ),
 }));
 
-import { getProductStats, getProductDay } from '../api/stats';
+import { getProductStats, getProductDay, getPlatformMonth } from '../api/stats';
 
 function LocationProbe() {
   const l = useLocation();
@@ -107,6 +107,48 @@ describe('InsightsPage', () => {
     renderPage();
     await userEvent.click(screen.getByRole('button', { name: 'Daily' }));
     await waitFor(() => expect(getProductDay).toHaveBeenCalled());
+  });
+
+  it('keeps the same chart on screen while the next one loads', async () => {
+    let resolveDay!: (rows: Record<string, unknown>[]) => void;
+    vi.mocked(getProductDay).mockImplementationOnce(() => new Promise((res) => { resolveDay = res; }));
+    renderPage();
+    const chart = await screen.findByTestId('chart');
+    await userEvent.click(screen.getByRole('button', { name: 'Daily' }));
+
+    expect(screen.getByTestId('chart')).toBe(chart);
+    expect(chart).toHaveAttribute('title', 'All Products — Monthly Trends');
+
+    resolveDay([{ day: '2025-09-02', day_revenue: 10, day_profit: 4, day_cost: 6 }]);
+    await waitFor(() => expect(chart).toHaveAttribute('title', 'All Products — Daily Trends'));
+    expect(screen.getByTestId('chart')).toBe(chart);
+  });
+
+  it('keeps the same chart across a tab switch, and shows an error if the next one fails', async () => {
+    renderPage();
+    const chart = await screen.findByTestId('chart');
+    await userEvent.click(screen.getByRole('tab', { name: 'Platforms' }));
+    await waitFor(() => expect(chart).toHaveAttribute('title', 'All Platforms — Monthly Trends'));
+    expect(screen.getByTestId('chart')).toBe(chart);
+
+    vi.mocked(getPlatformMonth).mockRejectedValueOnce(new Error('boom'));
+    await userEvent.selectOptions(screen.getByLabelText('Country:'), 'Canada');
+    await waitFor(() => expect(screen.queryByTestId('chart')).not.toBeInTheDocument());
+    expect(screen.getByRole('button', { name: /retry/i })).toBeInTheDocument();
+  });
+
+  it('groups one-offs in one row that opens to the individual items', async () => {
+    const oneOff = (id: number, name: string) => ({
+      product_id: id, product_name: name, kind: 'one_off', units_sold: 1,
+      product_total_revenue: 80, product_total_cost: 20, product_total_profit: 60, product_profit_margin: 0.75,
+    });
+    vi.mocked(getProductStats).mockResolvedValueOnce([oneOff(8, 'Dragon Polo'), oneOff(9, 'Suede Jacket')]);
+    renderPage();
+    await userEvent.click(await screen.findByRole('button', { name: /One-offs\s*2 items/ }));
+
+    expect(screen.getByTestId('loc')).toHaveTextContent('product=one-offs');
+    expect(screen.getByRole('cell', { name: 'Dragon Polo' })).toBeInTheDocument();
+    expect(screen.getByRole('cell', { name: 'Suede Jacket' })).toBeInTheDocument();
   });
 
   it('has no axe violations', async () => {

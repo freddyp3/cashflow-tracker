@@ -10,7 +10,7 @@ vi.mock('react-globe.gl', () => ({
       data-testid="globe-canvas"
       data-points-count={Array.isArray(props.pointsData) ? props.pointsData.length : 0}
       data-arcs-count={Array.isArray(props.arcsData) ? props.arcsData.length : 0}
-      data-arc-anim={String(props.arcDashAnimateTime)}
+      data-pulses={Array.isArray(props.arcsData) ? props.arcsData.filter((a) => a.pulse).length : 0}
     />
   )),
 }));
@@ -19,26 +19,27 @@ vi.mock('./webglSupport', () => ({
   default: vi.fn(() => true),
 }));
 
+vi.mock('./landLayers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./landLayers')>()),
+  loadLandLayers: vi.fn(),
+}));
+
 vi.mock('../../api/orders', () => ({
   getOrders: vi.fn(),
 }));
 
 import isWebGLAvailable from './webglSupport';
 import { getOrders } from '../../api/orders';
+import { loadLandLayers, type LandLayer } from './landLayers';
 
-const mockFetch = vi.fn();
-globalThis.fetch = mockFetch;
-
-const geoJsonResponse = {
-  ok: true,
-  json: () => Promise.resolve({ features: [{ type: 'Feature' }] }),
-};
+const land: LandLayer[] = [];
 
 const order = (over: Partial<Order>): Order => ({
   orderId: 1,
   platform: 'Grailed',
   shipping: 10,
   revenue: 100,
+  platformFees: 0,
   refunded: 0,
   refundedUsed: 0,
   customerName: 'Test',
@@ -88,21 +89,21 @@ function mockMatchMedia(matches: boolean) {
 
 describe('ShippingGlobe', () => {
   beforeEach(() => {
-    mockFetch.mockReset();
+    vi.mocked(loadLandLayers).mockReset();
     vi.mocked(getOrders).mockReset();
     vi.mocked(isWebGLAvailable).mockReturnValue(true);
     delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
   it('shows a skeleton while loading', () => {
-    mockFetch.mockReturnValue(new Promise(() => {}));
+    vi.mocked(loadLandLayers).mockReturnValue(new Promise(() => {}));
     vi.mocked(getOrders).mockReturnValue(new Promise(() => {}));
     renderGlobe();
     expect(screen.getByRole('status', { name: 'Loading globe' })).toBeInTheDocument();
   });
 
   it('shows an error state with Retry when fetch fails', async () => {
-    mockFetch.mockRejectedValue(new Error('Network error'));
+    vi.mocked(loadLandLayers).mockRejectedValue(new Error('Network error'));
     vi.mocked(getOrders).mockResolvedValue([]);
     renderGlobe();
     await waitFor(() => {
@@ -111,19 +112,20 @@ describe('ShippingGlobe', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 
-  it('renders 1 origin + N destination points and N arcs', async () => {
-    mockFetch.mockResolvedValue(geoJsonResponse);
+  it('draws a rimmed dot per place, and a track and a pulse per destination', async () => {
+    vi.mocked(loadLandLayers).mockResolvedValue(land);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     renderGlobe();
     await waitFor(() => {
       const globe = screen.getByTestId('globe-canvas');
-      expect(globe.dataset.pointsCount).toBe('4');
-      expect(globe.dataset.arcsCount).toBe('3');
+      expect(globe.dataset.pointsCount).toBe('8');
+      expect(globe.dataset.arcsCount).toBe('6');
+      expect(globe.dataset.pulses).toBe('3');
     });
   });
 
   it('calls onReady with the aggregate summary', async () => {
-    mockFetch.mockResolvedValue(geoJsonResponse);
+    vi.mocked(loadLandLayers).mockResolvedValue(land);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     const onReady = vi.fn();
     renderGlobe({ onReady });
@@ -134,22 +136,24 @@ describe('ShippingGlobe', () => {
     });
   });
 
-  it('disables arc animation under prefers-reduced-motion', async () => {
+  it('drops the moving pulses under prefers-reduced-motion', async () => {
     mockMatchMedia(true);
-    mockFetch.mockResolvedValue(geoJsonResponse);
+    vi.mocked(loadLandLayers).mockResolvedValue(land);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     renderGlobe();
     await waitFor(() => {
-      expect(screen.getByTestId('globe-canvas').dataset.arcAnim).toBe('0');
+      const globe = screen.getByTestId('globe-canvas');
+      expect(globe.dataset.arcsCount).toBe('3');
+      expect(globe.dataset.pulses).toBe('0');
     });
   });
 
   it('shows the WebGL fallback copy when WebGL is unavailable', () => {
     vi.mocked(isWebGLAvailable).mockReturnValue(false);
-    mockFetch.mockReturnValue(new Promise(() => {}));
+    vi.mocked(loadLandLayers).mockReturnValue(new Promise(() => {}));
     vi.mocked(getOrders).mockReturnValue(new Promise(() => {}));
     renderGlobe();
     expect(screen.getByText(/The globe couldn't be displayed/)).toBeInTheDocument();
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(loadLandLayers).not.toHaveBeenCalled();
   });
 });

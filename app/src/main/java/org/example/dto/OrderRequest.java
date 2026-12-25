@@ -15,6 +15,8 @@ public class OrderRequest {
     private String platform;
     private BigDecimal shipping = BigDecimal.ZERO;
     private BigDecimal revenue = BigDecimal.ZERO;
+    /** Null means unknown: an existing order keeps the fees it has. */
+    private BigDecimal platformFees;
     private BigDecimal refunded = BigDecimal.ZERO;
     private BigDecimal refundedUsed = BigDecimal.ZERO;
     private String customerName = "TBD";
@@ -36,6 +38,9 @@ public class OrderRequest {
 
     public BigDecimal getRevenue() { return revenue; }
     public void setRevenue(BigDecimal revenue) { this.revenue = revenue; }
+
+    public BigDecimal getPlatformFees() { return platformFees; }
+    public void setPlatformFees(BigDecimal platformFees) { this.platformFees = platformFees; }
 
     public BigDecimal getRefunded() { return refunded; }
     public void setRefunded(BigDecimal refunded) { this.refunded = refunded; }

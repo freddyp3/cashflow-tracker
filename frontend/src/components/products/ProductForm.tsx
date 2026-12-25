@@ -10,19 +10,23 @@ import { formatMoney, inputClass, labelClass, errorClass } from '../ui';
 interface Props {
   product?: Product | null;
   cnyRate?: number;
+  /** Kind preselected for a new product. */
+  defaultKind?: ProductKind;
   onSubmit: (data: Omit<Product, 'productId'>) => void;
 }
 
-export default function ProductForm({ product, cnyRate, onSubmit }: Props) {
+export default function ProductForm({ product, cnyRate, defaultKind = 'business', onSubmit }: Props) {
   const [productName, setProductName] = useState(product?.productName ?? '');
   const [productType, setProductType] = useState(product?.productType ?? '');
   const [cost, setCost] = useState(product ? String(product.cost) : '');
   const [stockQuantity, setStockQuantity] = useState(product ? String(product.stockQuantity) : '0');
-  const [kind, setKind] = useState<ProductKind>(product?.kind ?? 'business');
+  const [kind, setKind] = useState<ProductKind>(product?.kind ?? defaultKind);
   const [errors, setErrors] = useState<{ name?: string; cost?: string; stock?: string }>({});
 
   const parsedCost = Number(cost);
-  const parsedStock = Number(stockQuantity);
+  // A one-off is a single item, so it has no stock level to manage.
+  const isOneOff = kind === 'one_off';
+  const parsedStock = isOneOff ? 1 : Number(stockQuantity);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -30,7 +34,7 @@ export default function ProductForm({ product, cnyRate, onSubmit }: Props) {
     if (!productName.trim()) next.name = 'Product name is required';
     if (cost.trim() === '' || Number.isNaN(parsedCost)) next.cost = 'Cost is required';
     else if (parsedCost < 0) next.cost = 'Cost must be 0 or more';
-    if (stockQuantity.trim() === '' || Number.isNaN(parsedStock) || !Number.isInteger(parsedStock) || parsedStock < 0)
+    if (!isOneOff && (stockQuantity.trim() === '' || Number.isNaN(parsedStock) || !Number.isInteger(parsedStock) || parsedStock < 0))
       next.stock = 'Stock must be 0 or more';
     setErrors(next);
     if (Object.keys(next).length > 0) return;
@@ -95,10 +99,11 @@ export default function ProductForm({ product, cnyRate, onSubmit }: Props) {
           className={inputClass}
         >
           <option value="business">Business</option>
+          <option value="one_off">One-off</option>
           <option value="personal">Personal</option>
         </select>
       </div>
-      <div>
+      {!isOneOff && <div>
         <label htmlFor="product-stock" className={labelClass}>Stock</label>
         <input
           id="product-stock"
@@ -110,7 +115,7 @@ export default function ProductForm({ product, cnyRate, onSubmit }: Props) {
           className={inputClass}
         />
         {errors.stock && <p id="product-stock-error" className={errorClass}>{errors.stock}</p>}
-      </div>
+      </div>}
     </form>
   );
 }

@@ -87,7 +87,7 @@ func TestDraftWhenNoPrice(t *testing.T) {
 		t.Error("expected draft when price missing")
 	}
 	wantNote := "Auto-imported from Gmail (Grailed, msg m1). Order ref: GRD-900112. " +
-		"Review needed: price not found in email."
+		"Review needed: price not found in email; platform fees not found in email."
 	if u.req.Note != wantNote {
 		t.Errorf("note = %q, want %q", u.req.Note, wantNote)
 	}
@@ -111,7 +111,7 @@ func TestDraftWhenNoProductMatch(t *testing.T) {
 		t.Errorf("items = %v, want none", u.req.Items)
 	}
 	wantNote := "Auto-imported from Gmail (Grailed, msg m2). Order ref: GRD-884213. " +
-		"Review needed: no catalog product matched 'Vintage Canvas Field Jacket'."
+		"Review needed: platform fees not found in email; no catalog product matched 'Vintage Canvas Field Jacket'."
 	if u.req.Note != wantNote {
 		t.Errorf("note = %q, want %q", u.req.Note, wantNote)
 	}
@@ -126,7 +126,7 @@ func TestDraftWhenNoProductMatch(t *testing.T) {
 
 func TestRealOrderWhenPriceAndProduct(t *testing.T) {
 	tr := &fakeTracker{rate: decimal.NewFromFloat(1.4),
-		match: &tracker.ProductMatch{ProductID: 7, ProductName: "Vintage Canvas Field Jacket", Score: 1.0}}
+		match: &tracker.ProductMatch{ProductID: 7, ProductName: "Vintage Canvas Field Jacket", Cost: decimal.NewFromInt(100), Score: 1.0}}
 	p, historyFile := newProcessor(t, fakeMail{msgs: []mail.Message{
 		grailedMsg("m3", "Congrats, you sold Vintage Canvas Field Jacket",
 			"Order #: GRD-884213\nBuyer: marta.k\nSold price: $185.00\nShipping: $12.50\nSize: M\nShips to: Portland, OR, USA"),
@@ -136,6 +136,9 @@ func TestRealOrderWhenPriceAndProduct(t *testing.T) {
 		t.Fatalf("Handle: %v", err)
 	}
 	u := tr.upserts[0]
+	if u.req.PlatformFees != nil {
+		t.Errorf("platform fees = %s, want unknown", u.req.PlatformFees)
+	}
 	if u.req.Draft {
 		t.Error("expected non-draft order when price and product are present")
 	}
@@ -149,7 +152,8 @@ func TestRealOrderWhenPriceAndProduct(t *testing.T) {
 		t.Fatalf("items = %v", u.req.Items)
 	}
 	item := u.req.Items[0]
-	if item.ProductID != 7 || !item.ItemPaid.Equal(decimal.NewFromFloat(259.00)) {
+	// The item's cost (100 * 1.4), not the 259.00 it sold for.
+	if item.ProductID != 7 || !item.ItemPaid.Equal(decimal.NewFromInt(140)) {
 		t.Errorf("item = %+v", item)
 	}
 	wantItemNote := "Matched 'Vintage Canvas Field Jacket' -> 'Vintage Canvas Field Jacket' (100% confidence)"
@@ -159,7 +163,8 @@ func TestRealOrderWhenPriceAndProduct(t *testing.T) {
 	if item.ItemSize == nil || *item.ItemSize != "M" {
 		t.Errorf("item size = %v", item.ItemSize)
 	}
-	wantNote := "Auto-imported from Gmail (Grailed, msg m3). Order ref: GRD-884213."
+	wantNote := "Auto-imported from Gmail (Grailed, msg m3). Order ref: GRD-884213. " +
+		"Review needed: platform fees not found in email."
 	if u.req.Note != wantNote {
 		t.Errorf("note = %q, want %q", u.req.Note, wantNote)
 	}
@@ -218,5 +223,20 @@ func TestMailFailurePropagates(t *testing.T) {
 	}
 	if len(tr.upserts) != 0 {
 		t.Errorf("no upserts expected, got %d", len(tr.upserts))
+	}
+}
+
+func TestPlatformFeesConvertedToCAD(t *testing.T) {
+	tr := &fakeTracker{rate: decimal.NewFromFloat(1.4)}
+	p, _ := newProcessor(t, fakeMail{msgs: []mail.Message{
+		grailedMsg("m6", "Your Item Has Sold!",
+			"Sold Price:\n$100.00\nGrailed Commission:\n- $9.00\n- $6.00\nPayment Processing Fee:\n- $4.00\n"),
+	}}, tr)
+
+	if err := p.Handle(context.Background(), []byte(notif)); err != nil {
+		t.Fatalf("Handle: %v", err)
+	}
+	if got := tr.upserts[0].req.PlatformFees; got == nil || !got.Equal(decimal.NewFromInt(14)) {
+		t.Errorf("platform fees = %v, want 14 (10 * 1.4)", got)
 	}
 }

@@ -17,6 +17,7 @@ public class OrderResponse {
     private String platform;
     private BigDecimal shipping;
     private BigDecimal revenue;
+    private BigDecimal platformFees;
     private BigDecimal refunded;
     private BigDecimal refundedUsed;
     private String customerName;
@@ -37,6 +38,7 @@ public class OrderResponse {
         r.platform = order.getPlatform();
         r.shipping = order.getShipping();
         r.revenue = order.getRevenue();
+        r.platformFees = order.getPlatformFees();
         r.refunded = order.getRefunded();
         r.refundedUsed = order.getRefundedUsed();
         r.customerName = order.getCustomerName();
@@ -59,6 +61,7 @@ public class OrderResponse {
     public String getPlatform() { return platform; }
     public BigDecimal getShipping() { return shipping; }
     public BigDecimal getRevenue() { return revenue; }
+    public BigDecimal getPlatformFees() { return platformFees; }
     public BigDecimal getRefunded() { return refunded; }
     public BigDecimal getRefundedUsed() { return refundedUsed; }
     public String getCustomerName() { return customerName; }

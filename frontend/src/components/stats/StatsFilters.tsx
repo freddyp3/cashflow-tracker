@@ -4,7 +4,7 @@
  * Options are passed in by the page (which owns the meta queries).
  */
 import type { Product } from '../../types';
-import type { Tab } from './insightsState';
+import type { ProductFilter, Tab } from './insightsState';
 import { inlineInputClass } from '../ui';
 
 interface Props {
@@ -13,8 +13,8 @@ interface Props {
   tab: Tab;
   platform: string;
   onPlatformChange: (val: string) => void;
-  product: number | null;
-  onProductChange: (val: number | null) => void;
+  product: ProductFilter;
+  onProductChange: (val: ProductFilter) => void;
   platforms: string[];
   countries: string[];
   products: Product[];
@@ -32,6 +32,7 @@ export default function StatsFilters({
   countries,
   products,
 }: Props) {
+  const oneOffs = products.filter((p) => p.kind === 'one_off');
   return (
     <div className="flex items-center gap-4">
       <div className="flex items-center gap-2">
@@ -54,13 +55,24 @@ export default function StatsFilters({
           <select
             id="insights-product"
             value={product ?? ''}
-            onChange={(e) => onProductChange(e.target.value ? Number(e.target.value) : null)}
+            onChange={(e) => {
+              const v = e.target.value;
+              onProductChange(v === 'one-offs' ? v : v ? Number(v) : null);
+            }}
             className={inlineInputClass}
           >
             <option value="">All products</option>
-            {products.map((p) => (
+            {products.filter((p) => p.kind !== 'one_off').map((p) => (
               <option key={p.productId} value={p.productId}>{p.productName}</option>
             ))}
+            {oneOffs.length > 0 && (
+              <optgroup label="One-offs">
+                <option value="one-offs">All one-offs</option>
+                {oneOffs.map((p) => (
+                  <option key={p.productId} value={p.productId}>{p.productName}</option>
+                ))}
+              </optgroup>
+            )}
           </select>
         </div>
       ) : (

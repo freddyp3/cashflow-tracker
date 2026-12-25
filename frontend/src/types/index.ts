@@ -1,5 +1,8 @@
-/** 'business' = resale stock; 'personal' = one-off sale of the user's own items. */
-export type ProductKind = 'business' | 'personal';
+/**
+ * 'business' = resale stock; 'one_off' = a single item flipped once (counted in
+ * stats); 'personal' = the user's own items (excluded from stats).
+ */
+export type ProductKind = 'business' | 'personal' | 'one_off';
 
 /** A product in the catalog. Costs are stored in CNY (Chinese Yuan). */
 export interface Product {
@@ -40,6 +43,8 @@ export interface Order {
   shipping: number;
   /** Total revenue in CAD. */
   revenue: number;
+  /** Commission and payment processing kept by the platform, in CAD. */
+  platformFees: number;
   /** Amount refunded to customer in CAD. */
   refunded: number;
   /** Portion of refund that was reused/recouped. */
@@ -69,6 +74,7 @@ export interface OrderRequest {
   platform: string;
   shipping: number;
   revenue: number;
+  platformFees: number;
   refunded: number;
   refundedUsed: number;
   customerName: string;
