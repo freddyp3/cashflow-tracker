@@ -7,7 +7,7 @@ const GLOBE_RADIUS = 100;
 const PLINTH = 0.014;
 /** Height per metre of elevation. True to scale is 1 / 6 371 000, so this is 70x exaggerated. */
 const PER_METRE = 70 / 6_371_000;
-const METRES_PER_STEP = 25;
+const METRES_PER_STEP = 10;
 
 const LOWLAND = new Color('#fbab18');
 const HIGHLAND = new Color('#dc6803');
@@ -17,7 +17,7 @@ const HIGHLAND_METRES = 4500;
 export interface LandRelief {
   width: number;
   height: number;
-  /** RGBA rows from the north pole down, starting at 180°W: red = share of land, green = elevation. */
+  /** RGBA rows from the north pole down, starting at 180°W: red = share of land, green and blue = elevation (high, low byte). */
   pixels: Uint8ClampedArray;
 }
 
@@ -40,7 +40,8 @@ export function landAltitude(metres: number): number {
   return PLINTH + metres * PER_METRE;
 }
 
-const metresAt = (relief: LandRelief, i: number) => relief.pixels[i * 4 + 1] * METRES_PER_STEP;
+const metresAt = ({ pixels }: LandRelief, i: number) =>
+  (pixels[i * 4 + 1] * 256 + pixels[i * 4 + 2]) * METRES_PER_STEP;
 
 /** Altitude of the drawn surface at a grid point; below zero is sea. */
 function surfaceAt(relief: LandRelief, i: number): number {
@@ -52,7 +53,7 @@ function surfaceAt(relief: LandRelief, i: number): number {
 
 /**
  * Altitude a marker needs to stand clear of the ground: the highest surface
- * within a degree, so a port isn't buried in the cliff beside it. Zero at sea,
+ * within two thirds of a degree, so a port isn't buried in the cliff beside it. Zero at sea,
  * where islands too small for the map are.
  */
 export function groundAt(relief: LandRelief, lat: number, lng: number): number {
@@ -114,7 +115,7 @@ export function buildLand(relief: LandRelief): Mesh<BufferGeometry, MeshLambertM
   geometry.setAttribute('color', new BufferAttribute(colors, 3));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  const mesh = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true }));
+  const mesh = new Mesh(geometry, new MeshLambertMaterial({ vertexColors: true, flatShading: true }));
   mesh.raycast = () => {}; // never block hovering the cities
   return mesh;
 }

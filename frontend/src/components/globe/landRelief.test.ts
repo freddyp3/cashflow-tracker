@@ -8,7 +8,7 @@ function map(paint: (lat: number, lng: number) => [number, number] | null): Land
   for (let row = 0; row < height; row++) {
     for (let col = 0; col < width; col++) {
       const [share, step] = paint(85 - row * 10, col * 10 - 175) ?? [0, 0];
-      pixels.set([share, step, 0, 255], (row * width + col) * 4);
+      pixels.set([share, step >> 8, step & 255, 255], (row * width + col) * 4);
     }
   }
   return { width, height, pixels };
@@ -21,8 +21,8 @@ describe('land relief', () => {
   });
 
   it('finds the ground height at a place, and sea level away from land', () => {
-    const relief = map((lat, lng) => (lng > 0 && lng < 60 && lat > 0 ? [255, 40] : null)); // 40 steps = 1000 m
-    expect(groundAt(relief, 35, 25)).toBeCloseTo(landAltitude(1000));
+    const relief = map((lat, lng) => (lng > 0 && lng < 60 && lat > 0 ? [255, 300] : null)); // 300 steps = 3000 m
+    expect(groundAt(relief, 35, 25)).toBeCloseTo(landAltitude(3000));
     expect(groundAt(relief, -45, -120)).toBe(0);
   });
 
