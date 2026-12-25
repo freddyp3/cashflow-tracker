@@ -1,0 +1,12 @@
+# Mock-data version of the app: its own database, filled from mock/seed.sql.
+# Start it with ./scripts/mock-up.sh (see mock/README.md).
+services:
+  postgres:
+    volumes:
+      - ./mock/seed.sql:/docker-entrypoint-initdb.d/99-mock-seed.sql:ro
+  worker:
+    environment:
+      # Read .eml files from mock/inbox; the worker never touches Gmail.
+      MAIL_SOURCE_DIR: /inbox
+    volumes:
+      - ./mock/inbox:/inbox:ro
