@@ -130,6 +130,7 @@ if [ "$has_kind" = "0" ]; then
     psql_exec -f - < app/database/migrations/004_drop_personal_hauls.sql
     psql_exec -f - < app/database/migrations/005_product_kind.sql
     psql_exec -f - < app/database/migrations/006_one_off_products.sql
+    psql_exec -f - < app/database/migrations/007_platform_fees.sql
     psql_exec -f - < app/database/create_views.sql
 fi
 

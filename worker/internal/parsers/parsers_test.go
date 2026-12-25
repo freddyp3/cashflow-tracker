@@ -190,6 +190,10 @@ func TestRealGrailedFixture(t *testing.T) {
 		buyer: "Jordan Avery", size: "M", location: "Portland, OR, USA",
 		orderRef: "204817365",
 	})
+	// 7.20 charged (not the struck-through 10.80) + 6.98 processing.
+	if !decEq(sale.Fees, "14.18") {
+		t.Errorf("grailed_real.eml: fees = %v, want 14.18", sale.Fees)
+	}
 	if len(sale.Warnings) != 0 {
 		t.Errorf("grailed_real.eml: warnings = %v, want none", sale.Warnings)
 	}

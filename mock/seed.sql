@@ -83,9 +83,11 @@ FROM picks k
 JOIN products p USING (product_id)
 JOIN mock_city c ON c.n = k.city;
 
-INSERT INTO orders (platform, shipping, revenue, customer_name, shipping_location, latitude, longitude,
+INSERT INTO orders (platform, shipping, revenue, platform_fees, customer_name, shipping_location, latitude, longitude,
                     disputed, draft, order_date, delivered_date, note, external_ref)
-SELECT platform, shipping, revenue, customer, location, lat, lng,
+SELECT platform, shipping, revenue,
+       ROUND(revenue * CASE platform WHEN 'Grailed' THEN 0.12 WHEN 'eBay' THEN 0.13 ELSE 0.03 END, 2), -- rough rates
+       customer, location, lat, lng,
        order_id = 60, order_id = 163, order_date,
        CASE WHEN order_date < CURRENT_DATE - 12 THEN order_date + 8 END,
        CASE WHEN order_id = 163 THEN 'Auto-imported from Gmail (' || platform || ', msg mock-163). Order ref: MOCK-163. Review needed: price not found in email.'

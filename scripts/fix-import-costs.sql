@@ -22,7 +22,7 @@ WHERE o.order_id = oi.order_id
   AND oi.item_paid = o.revenue
   AND (SELECT COUNT(*) FROM order_items x WHERE x.order_id = o.order_id) = 1
 RETURNING o.order_id, p.product_name, o.revenue AS sold_for, o.revenue AS old_cost, oi.item_paid AS new_cost,
-          o.revenue - o.shipping - oi.item_paid AS new_profit;
+          o.revenue - o.shipping - o.platform_fees - oi.item_paid AS new_profit;
 
 \if :{?apply}
 COMMIT;

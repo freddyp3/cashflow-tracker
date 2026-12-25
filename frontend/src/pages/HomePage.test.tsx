@@ -18,7 +18,7 @@ vi.mock('../api/stats', () => ({
 vi.mock('../api/orders', () => ({
   getOrders: vi.fn().mockResolvedValue([
     {
-      orderId: 1, platform: 'Grailed', shipping: 0, revenue: 100, refunded: 0, refundedUsed: 0,
+      orderId: 1, platform: 'Grailed', shipping: 0, revenue: 100, platformFees: 0, refunded: 0, refundedUsed: 0,
       customerName: 'Buyer', shippingLocation: 'Toronto, ON, CAN', latitude: null, longitude: null,
       disputed: false, draft: false, orderDate: '2026-03-01', deliveredDate: null, note: null, items: [],
     },

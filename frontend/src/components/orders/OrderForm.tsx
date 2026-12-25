@@ -42,6 +42,7 @@ export default function OrderForm({ order, platforms, onSubmit, onDraftChange }:
   const [platform, setPlatform] = useState(order?.platform ?? '');
   const [shipping, setShipping] = useState(order ? String(order.shipping) : '');
   const [revenue, setRevenue] = useState(order ? String(order.revenue) : '');
+  const [platformFees, setPlatformFees] = useState(order ? String(order.platformFees) : '0');
   const [refunded, setRefunded] = useState(order ? String(order.refunded) : '0');
   const [refundedUsed, setRefundedUsed] = useState(order ? String(order.refundedUsed) : '0');
   const [customerName, setCustomerName] = useState(order?.customerName ?? '');
@@ -115,6 +116,7 @@ export default function OrderForm({ order, platforms, onSubmit, onDraftChange }:
       platform,
       shipping: shipping === '' ? -1 : convert(shipping),
       revenue: convert(revenue),
+      platformFees: convert(platformFees),
       refunded: convertCny(refunded),
       refundedUsed: convertCny(refundedUsed),
       customerName: customerName || 'TBD',
@@ -201,6 +203,11 @@ export default function OrderForm({ order, platforms, onSubmit, onDraftChange }:
             <label htmlFor="of-shipping" className={labelClass}>Shipping ({currency})</label>
             <input id="of-shipping" type="number" step="0.01" value={shipping} onChange={(e) => setShipping(e.target.value)} className={inputClass} />
             {currency !== 'CAD' && shipping && <p className="text-xs text-gray-400 mt-1">= {formatMoney(convert(shipping))} CAD</p>}
+          </div>
+          <div>
+            <label htmlFor="of-fees" className={labelClass}>Platform fees ({currency})</label>
+            <input id="of-fees" type="number" step="0.01" min="0" value={platformFees} onChange={(e) => setPlatformFees(e.target.value)} className={inputClass} />
+            {currency !== 'CAD' && platformFees && platformFees !== '0' && <p className="text-xs text-gray-400 mt-1">= {formatMoney(convert(platformFees))} CAD</p>}
           </div>
           <div>
             <label htmlFor="of-refunded" className={labelClass}>Refunded (CN¥)</label>

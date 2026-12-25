@@ -99,6 +99,19 @@ class OrderUpsertIT extends AbstractPostgresIT {
         assertEquals(1, rowCount("eBay", "EB-1002"));
     }
 
+    /** Null fees mean the email didn't say, so a fee entered by hand must survive a re-import. */
+    @Test
+    void reimportWithoutFeesKeepsRecordedFees() {
+        OrderRequest withFees = request("IGNORED", "100");
+        withFees.setPlatformFees(new BigDecimal("12.50"));
+        service.upsertByExternalRef("eBay", "EB-FEES", withFees);
+
+        UpsertResult again = service.upsertByExternalRef("eBay", "EB-FEES", request("IGNORED", "100"));
+
+        assertFalse(again.created());
+        assertEquals(0, new BigDecimal("12.50").compareTo(again.order().getPlatformFees()));
+    }
+
     @Test
     void concurrentPutsYieldOneRow() throws Exception {
         ExecutorService pool = Executors.newFixedThreadPool(2);

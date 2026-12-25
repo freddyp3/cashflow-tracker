@@ -43,6 +43,8 @@ export interface Order {
   shipping: number;
   /** Total revenue in CAD. */
   revenue: number;
+  /** Commission and payment processing kept by the platform, in CAD. */
+  platformFees: number;
   /** Amount refunded to customer in CAD. */
   refunded: number;
   /** Portion of refund that was reused/recouped. */
@@ -72,6 +74,7 @@ export interface OrderRequest {
   platform: string;
   shipping: number;
   revenue: number;
+  platformFees: number;
   refunded: number;
   refundedUsed: number;
   customerName: string;

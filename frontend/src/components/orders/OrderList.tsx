@@ -35,6 +35,7 @@ const COLUMNS: Column[] = [
   { key: null, label: 'Location', align: 'left' },
   { key: 'revenue', label: 'Revenue', align: 'right' },
   { key: 'shipping', label: 'Shipping', align: 'right' },
+  { key: null, label: 'Platform fees', align: 'right' },
   { key: 'refunded', label: 'Refunded (CN¥)', align: 'right' },
   { key: 'orderDate', label: 'Date', align: 'left' },
   { key: null, label: 'Items', align: 'center' },
@@ -54,7 +55,7 @@ export default function OrderList({
   onToggleExpand,
 }: Props) {
   return (
-    <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
+    <div className="bg-white rounded-lg border border-gray-200 shadow-sm overflow-x-auto">
       <table className="w-full text-sm">
         <thead>
           <tr className="border-b border-gray-200 bg-gray-50">
@@ -69,7 +70,7 @@ export default function OrderList({
                   onClick={() => onSort(col.key!)}
                 />
               ) : (
-                <th key={i} className={`px-4 py-3 font-medium text-gray-500 ${alignClass[col.align]}`}>
+                <th key={i} className={`px-2.5 py-3 font-medium text-gray-500 ${alignClass[col.align]}`}>
                   {col.label || <span className="sr-only">Items</span>}
                 </th>
               ),
@@ -94,7 +95,7 @@ export default function OrderList({
                       <span aria-hidden className="inline-block transition-transform">{expanded ? '▾' : '▸'}</span>
                     </button>
                   </td>
-                  <td className="px-4 py-3 text-gray-500">
+                  <td className="px-2.5 py-3 text-gray-500">
                     {o.orderId}
                     {o.draft && <Badge tone="amber" className="ml-2">DRAFT</Badge>}
                     {o.disputed && <Badge tone="red" className="ml-2">DISPUTED</Badge>}
@@ -105,17 +106,18 @@ export default function OrderList({
                       </span>
                     )}
                   </td>
-                  <td className="px-4 py-3 font-medium text-gray-900">{o.platform}</td>
-                  <td className="px-4 py-3 text-gray-600">{o.customerName}</td>
-                  <td className="px-4 py-3 text-gray-600 text-xs">{o.shippingLocation}</td>
-                  <td className="px-4 py-3 text-right text-gray-900"><Money amount={o.revenue} /></td>
-                  <td className="px-4 py-3 text-right text-gray-600">
+                  <td className="px-2.5 py-3 font-medium text-gray-900">{o.platform}</td>
+                  <td className="px-2.5 py-3 text-gray-600">{o.customerName}</td>
+                  <td className="px-2.5 py-3 text-gray-600 text-xs">{o.shippingLocation}</td>
+                  <td className="px-2.5 py-3 text-right text-gray-900"><Money amount={o.revenue} /></td>
+                  <td className="px-2.5 py-3 text-right text-gray-600">
                     {o.shipping === -1 ? '—' : <Money amount={o.shipping} />}
                   </td>
-                  <td className="px-4 py-3 text-right text-gray-600"><Money amount={o.refunded} currency="CNY" /></td>
-                  <td className="px-4 py-3 text-gray-600 whitespace-nowrap">{o.orderDate || '—'}</td>
-                  <td className="px-4 py-3 text-center text-gray-500">{o.items.length}</td>
-                  <td className="px-4 py-3 text-right whitespace-nowrap">
+                  <td className="px-2.5 py-3 text-right text-gray-600"><Money amount={o.platformFees} /></td>
+                  <td className="px-2.5 py-3 text-right text-gray-600"><Money amount={o.refunded} currency="CNY" /></td>
+                  <td className="px-2.5 py-3 text-gray-600 whitespace-nowrap">{o.orderDate || '—'}</td>
+                  <td className="px-2.5 py-3 text-center text-gray-500">{o.items.length}</td>
+                  <td className="px-2.5 py-3 text-right whitespace-nowrap">
                     <Button variant="ghost" size="sm" onClick={() => onEdit(o)} className="mr-3 text-amber-600 hover:text-amber-700">
                       Edit
                     </Button>
@@ -127,7 +129,7 @@ export default function OrderList({
                 {expanded && (
                   <tr className="border-b border-gray-100 bg-gray-50">
                     <td />
-                    <td colSpan={10} className="px-4 py-3">
+                    <td colSpan={11} className="px-2.5 py-3">
                       {meta.warnings.length > 0 && (
                         <div role="note" className="mb-2 rounded border border-amber-200 bg-amber-50 px-3 py-2 text-xs text-amber-800">
                           <p className="font-semibold">Needs review</p>

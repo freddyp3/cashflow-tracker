@@ -19,7 +19,7 @@ FROM order_items
 GROUP BY order_id;
 
 -- vw_base: order-level aggregation with calculated profit and margin.
--- Profit = revenue - (shipping + sum of item costs).
+-- Profit = revenue - (shipping + platform fees + sum of item costs).
 -- Used by platform-level stats and time-series views.
 CREATE OR REPLACE VIEW vw_base AS
 SELECT o.order_id,
@@ -27,16 +27,17 @@ SELECT o.order_id,
 	   o.platform,
 	   o.shipping,
 	   SUM(oi.item_paid) AS items_cost,
-	   o.shipping + SUM(oi.item_paid) AS total_cost,
+	   o.shipping + o.platform_fees + SUM(oi.item_paid) AS total_cost,
 	   o.revenue,
-	   o.revenue - (o.shipping + SUM(oi.item_paid)) AS profit,
+	   o.revenue - (o.shipping + o.platform_fees + SUM(oi.item_paid)) AS profit,
 	   o.refunded,
 	   o.refunded_used,
 	   o.refunded - o.refunded_used AS net_refund,
 	   o.customer_name,
 	   o.shipping_location,
 	   o.order_date,
-       ROUND((o.revenue - (o.shipping + SUM(oi.item_paid))) / o.revenue, 2) AS profit_margin
+       ROUND((o.revenue - (o.shipping + o.platform_fees + SUM(oi.item_paid))) / o.revenue, 2) AS profit_margin,
+       o.platform_fees
 FROM orders AS o
 JOIN order_items AS oi ON o.order_id = oi.order_id
 JOIN vw_counts AS c ON o.order_id = c.order_id
@@ -53,10 +54,11 @@ GROUP BY o.order_id,
          o.refunded_used,
          o.customer_name,
          o.shipping_location,
-         o.order_date;
+         o.order_date,
+         o.platform_fees;
 
 -- vw_product_base: item-level view with pro-rated shipping/revenue per item.
--- Shipping and revenue are divided equally across items in each order.
+-- Shipping, platform fees and revenue are divided equally across items in each order.
 -- Used by product-level stats and time-series views.
 CREATE OR REPLACE VIEW vw_product_base AS
 SELECT p.product_id,
@@ -65,8 +67,8 @@ SELECT p.product_id,
 	   oi.item_paid,
 	   ROUND(o.shipping / c.item_count, 2) AS shipping,       -- pro-rated shipping per item
 	   ROUND(o.revenue  / c.item_count, 2) AS revenue,        -- pro-rated revenue per item
-	   ROUND(oi.item_paid + (o.shipping / c.item_count), 2) AS total_cost,
-	   ROUND((o.revenue / c.item_count) - (oi.item_paid + (o.shipping / c.item_count)), 2) AS profit,
+	   ROUND(oi.item_paid + ((o.shipping + o.platform_fees) / c.item_count), 2) AS total_cost,
+	   ROUND((o.revenue / c.item_count) - (oi.item_paid + ((o.shipping + o.platform_fees) / c.item_count)), 2) AS profit,
 	   ROUND(o.refunded / c.item_count, 2) AS refunded,
 	   ROUND(o.refunded_used / c.item_count, 2) AS refunded_used,
 	   ROUND((o.refunded - o.refunded_used) / c.item_count, 2) AS net_refund,
@@ -120,7 +122,8 @@ SELECT b.platform,
 	   ROUND(SUM(b.revenue) / SUM(b.item_count), 2) AS avg_platform_revenue,
 	   ROUND(SUM(b.profit) / SUM(b.item_count), 2) AS avg_platform_profit,
    	   ROUND(SUM(b.shipping) / SUM(b.item_count), 2) AS avg_shipping_per_unit,
-	   ROUND(SUM(b.profit)/SUM(b.revenue), 2) AS platform_profit_margin
+	   ROUND(SUM(b.profit)/SUM(b.revenue), 2) AS platform_profit_margin,
+	   SUM(b.platform_fees) AS platform_fees
 FROM vw_base AS b
 GROUP BY b.platform;
 

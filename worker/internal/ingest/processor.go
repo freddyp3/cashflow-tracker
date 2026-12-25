@@ -192,6 +192,17 @@ func (p *Processor) buildOrder(ctx context.Context, sale *parsers.ParsedSale, ms
 		return "", tracker.OrderRequest{}, err
 	}
 
+	var fees *decimal.Decimal
+	if sale.Fees != nil {
+		f, err := p.Tracker.ToCAD(ctx, *sale.Fees, sale.Currency)
+		if err != nil {
+			return "", tracker.OrderRequest{}, err
+		}
+		fees = &f
+	} else {
+		sale.Warnings = append(sale.Warnings, "platform fees not found in email")
+	}
+
 	var items []tracker.OrderItemRequest
 	productMatched := false
 	if sale.ItemTitle != nil && *sale.ItemTitle != "" {
@@ -227,6 +238,7 @@ func (p *Processor) buildOrder(ctx context.Context, sale *parsers.ParsedSale, ms
 		Platform:         sale.Platform,
 		Revenue:          revenue,
 		Shipping:         shipping,
+		PlatformFees:     fees,
 		CustomerName:     derefOr(sale.BuyerName, "TBD"),
 		ShippingLocation: derefOr(sale.Location, "TBD"),
 		Draft:            !(sale.Price != nil && productMatched),

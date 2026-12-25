@@ -145,6 +145,9 @@ public class OrderService {
         order.setPlatform(platformService.normalise(req.getPlatform()));
         order.setShipping(req.getShipping());
         order.setRevenue(req.getRevenue());
+        if (req.getPlatformFees() != null) {
+            order.setPlatformFees(req.getPlatformFees());
+        }
         order.setRefunded(req.getRefunded());
         order.setRefundedUsed(req.getRefundedUsed());
         order.setCustomerName(req.getCustomerName());

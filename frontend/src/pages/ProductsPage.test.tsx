@@ -30,7 +30,7 @@ const FIXTURE = [
 ];
 
 const order = (productId: number, over: Partial<Order>): Order => ({
-  orderId: 1, platform: 'Grailed', shipping: 0, revenue: 130, refunded: 0, refundedUsed: 0, customerName: 'A',
+  orderId: 1, platform: 'Grailed', shipping: 0, revenue: 130, platformFees: 0, refunded: 0, refundedUsed: 0, customerName: 'A',
   shippingLocation: 'TBD', latitude: null, longitude: null, disputed: false, draft: false,
   orderDate: '2025-09-02', deliveredDate: null, note: null,
   items: [{ productId, itemPaid: 12, itemSize: null, note: null }],

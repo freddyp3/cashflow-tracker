@@ -81,8 +81,26 @@ class OneOffProductsIT extends AbstractPostgresIT {
     }
 
     @Test
-    void migration006IsIdempotent() throws Exception {
-        String sql = Files.readString(Path.of("database", "migrations", "006_one_off_products.sql"));
+    void platformFeesReduceProfitEverywhere() {
+        jdbc.update("UPDATE orders SET platform_fees = 5 WHERE platform = ?", PLATFORM);
+        try {
+            for (String country : new String[] {null, "CAN"}) {
+                Map<String, Object> platform = (country == null
+                        ? stats.getPlatformStats() : stats.getPlatformStatsByCountry(country)).get(0);
+                assertEquals(0, new BigDecimal("5").compareTo((BigDecimal) platform.get("platform_fees")));
+                assertEquals(0, new BigDecimal("60").compareTo((BigDecimal) platform.get("platform_profit")));
+                assertEquals(0, new BigDecimal("60").compareTo(
+                        (BigDecimal) stats.getProductMonth(productId, country).get(0).get("month_profit")));
+            }
+        } finally {
+            jdbc.update("UPDATE orders SET platform_fees = 0 WHERE platform = ?", PLATFORM);
+        }
+    }
+
+    @Test
+    void migrations006And007AreIdempotent() throws Exception {
+        String sql = Files.readString(Path.of("database", "migrations", "006_one_off_products.sql"))
+                + Files.readString(Path.of("database", "migrations", "007_platform_fees.sql"));
         try (var conn = dataSource.getConnection(); var stmt = conn.createStatement()) {
             stmt.execute(sql);
             stmt.execute(sql);

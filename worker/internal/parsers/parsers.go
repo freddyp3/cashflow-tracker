@@ -25,7 +25,8 @@ type ParsedSale struct {
 	OrderRef  *string
 	Price     *decimal.Decimal
 	Shipping  *decimal.Decimal
-	Currency  string // default USD
+	Fees      *decimal.Decimal // commission + payment processing; nil when the email doesn't say
+	Currency  string           // default USD
 	Warnings  []string
 }
 
@@ -104,10 +105,14 @@ var (
 
 	// Real Grailed template ("… just sold!" subject line, SHIPPING/PRICE
 	// DETAILS blocks) — tried before the generic patterns above.
-	grailedJustSoldRe    = must(`(?i)(.+?)\s+just sold!`)
-	grailedListingRe     = must(`(?i)listing\s*id\s*[:\-]?\s*(\d+)`)
-	grailedSizeLineRe    = must(`(?m)^\s*(?:US|EU|UK)\s+([A-Za-z0-9.]+(?:-[A-Za-z0-9.]+)?)\s*/`)
-	grailedShipBlockRe   = must(`(?is)SHIPPING DETAILS(.*?)PRICE DETAILS`)
+	grailedJustSoldRe  = must(`(?i)(.+?)\s+just sold!`)
+	grailedListingRe   = must(`(?i)listing\s*id\s*[:\-]?\s*(\d+)`)
+	grailedSizeLineRe  = must(`(?m)^\s*(?:US|EU|UK)\s+([A-Za-z0-9.]+(?:-[A-Za-z0-9.]+)?)\s*/`)
+	grailedShipBlockRe = must(`(?is)SHIPPING DETAILS(.*?)PRICE DETAILS`)
+	// The commission block may show a struck-through full rate before the rate
+	// actually charged, so the last amount in it is the one that counts.
+	grailedCommissionRe  = must(`(?is)Grailed Commission:(.*?)Payment Processing Fee:\s*-?\s*` + moneyRe)
+	grailedDeductionRe   = must(`-\s*` + moneyRe)
 	grailedCityUSRe      = must(`^(.+?),\s*([A-Za-z]{2}),?\s*\d{5}(?:-\d{4})?$`)
 	grailedCityCanadaRe  = must(`^(.+?),\s*([A-Za-z]{2}),?\s*[A-Za-z]\d[A-Za-z]\s*\d[A-Za-z]\d$`)
 	grailedCountryCodeRe = must(`^[A-Za-z]{2,3}$`)
@@ -168,6 +173,26 @@ func grailedShippingBlock(body string) (buyer *string, location *string) {
 	return buyer, nil
 }
 
+// grailedFees sums the commission charged and the payment processing fee, or
+// returns nil when the email has no complete fee breakdown.
+func grailedFees(body string) *decimal.Decimal {
+	m := grailedCommissionRe.FindStringSubmatch(body)
+	processing, _ := money(grailedCommissionRe, m)
+	if processing == nil {
+		return nil
+	}
+	deductions := grailedDeductionRe.FindAllStringSubmatch(m[1], -1)
+	if len(deductions) == 0 {
+		return nil
+	}
+	commission, _ := money(grailedDeductionRe, deductions[len(deductions)-1])
+	if commission == nil {
+		return nil
+	}
+	total := commission.Add(*processing)
+	return &total
+}
+
 // ParseGrailed parses a Grailed sale-confirmation email.
 func ParseGrailed(subject, body string) *ParsedSale {
 	sale := &ParsedSale{Platform: "Grailed", Currency: "USD"}
@@ -190,6 +215,7 @@ func ParseGrailed(subject, body string) *ParsedSale {
 	}
 
 	sale.Shipping, _ = searchMoney(grailedShipRe, body)
+	sale.Fees = grailedFees(body)
 	sale.BuyerName, sale.Location = grailedShippingBlock(body)
 	if sale.BuyerName == nil {
 		sale.BuyerName = first(grailedBuyerRe, body, 1)

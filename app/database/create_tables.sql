@@ -27,6 +27,7 @@ CREATE TABLE orders (
     platform varchar(30) NOT NULL,             -- sales channel (e.g. "Grailed", "In Person", "Website")
     shipping NUMERIC(10, 2) DEFAULT -1,        -- shipping cost in CAD; -1 = unknown/pending
     revenue NUMERIC(10, 2) DEFAULT 0,          -- total revenue received in CAD
+    platform_fees NUMERIC(10, 2) NOT NULL DEFAULT 0, -- marketplace commission + payment processing in CAD
     refunded NUMERIC(10, 2) DEFAULT 0,         -- amount refunded to customer in CNY (Chinese Yuan) — never CAD
     refunded_used NUMERIC(10, 2) DEFAULT 0,    -- portion of refund that was reused/recouped, in CNY
     customer_name varchar(200) DEFAULT 'TBD',  -- customer display name

@@ -52,6 +52,7 @@ const platformColumns: StatsColumn[] = [
   { key: 'platform', label: 'Platform' },
   { key: 'units_sold', label: 'Units', format: 'number' },
   { key: 'platform_revenue', label: 'Revenue', format: 'currency' },
+  { key: 'platform_fees', label: 'Fees', format: 'currency' },
   { key: 'platform_total_cost', label: 'Cost', format: 'currency' },
   { key: 'platform_profit', label: 'Profit', format: 'currency' },
   { key: 'platform_profit_margin', label: 'Margin', format: 'margin' },

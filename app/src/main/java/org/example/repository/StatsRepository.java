@@ -84,7 +84,8 @@ public class StatsRepository {
                    ROUND(SUM(b.revenue) / SUM(b.item_count), 2) AS avg_platform_revenue,
                    ROUND(SUM(b.profit) / SUM(b.item_count), 2) AS avg_platform_profit,
                    ROUND(SUM(b.shipping) / SUM(b.item_count), 2) AS avg_shipping_per_unit,
-                   ROUND(SUM(b.profit)/SUM(b.revenue), 2) AS platform_profit_margin
+                   ROUND(SUM(b.profit)/SUM(b.revenue), 2) AS platform_profit_margin,
+                   SUM(b.platform_fees) AS platform_fees
             FROM vw_base AS b
             """ + COUNTRY_FILTER + " GROUP BY b.platform ORDER BY b.platform";
         return jdbc.queryForList(sql, country);

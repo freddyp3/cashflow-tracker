@@ -106,6 +106,7 @@ psql cashflow_tracker_db -f app/database/migrations/003_coordinates_platforms.sq
 psql cashflow_tracker_db -f app/database/migrations/004_drop_personal_hauls.sql
 psql cashflow_tracker_db -f app/database/migrations/005_product_kind.sql
 psql cashflow_tracker_db -f app/database/migrations/006_one_off_products.sql
+psql cashflow_tracker_db -f app/database/migrations/007_platform_fees.sql
 
 # backend — http://localhost:8080
 ./gradlew :app:bootRun

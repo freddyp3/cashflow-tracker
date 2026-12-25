@@ -50,6 +50,7 @@ type OrderRequest struct {
 	Platform         string             `json:"platform"`
 	Revenue          decimal.Decimal    `json:"revenue"`
 	Shipping         decimal.Decimal    `json:"shipping"`
+	PlatformFees     *decimal.Decimal   `json:"platformFees,omitempty"` // nil = unknown
 	CustomerName     string             `json:"customerName"`
 	ShippingLocation string             `json:"shippingLocation"`
 	Draft            bool               `json:"draft"`
