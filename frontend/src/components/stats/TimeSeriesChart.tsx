@@ -3,10 +3,12 @@
  * Renders the configured lines filtered by the `series` prop
  * (revenue/profit/cost toggles live in the page). X-axis formats dates as
  * "Mon 'YY" (monthly) or "Mon D" (daily). Tooltip shows CAD amounts.
+ * When `data` changes the lines morph from their previous shape.
  */
 import { LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer } from 'recharts';
 import { EmptyState, formatMoney } from '../ui';
 import type { Row } from '../../api/stats';
+import useReducedMotion from '../globe/useReducedMotion';
 
 export type SeriesKey = 'revenue' | 'profit' | 'cost';
 
@@ -25,7 +27,12 @@ interface Props {
   granularity?: 'month' | 'day';
 }
 
+/** Parses 'YYYY-MM-DD' as a local date; `new Date` would read it as UTC and shift it back a day west of Greenwich. */
+const parseDay = (val: string) => new Date(`${val}T00:00:00`);
+
 export default function TimeSeriesChart({ data, xKey, lines, series, title, granularity = 'month' }: Props) {
+  const reducedMotion = useReducedMotion();
+
   if (data.length === 0) {
     return (
       <div className="bg-white rounded-lg border border-gray-200 p-6 shadow-sm">
@@ -48,7 +55,7 @@ export default function TimeSeriesChart({ data, xKey, lines, series, title, gran
             tick={{ fontSize: 12, fill: '#6b7280' }}
             tickFormatter={(val: string) => {
               if (!val) return '';
-              const d = new Date(val);
+              const d = parseDay(val);
               return granularity === 'day'
                 ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })
                 : d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
@@ -59,7 +66,7 @@ export default function TimeSeriesChart({ data, xKey, lines, series, title, gran
             contentStyle={{ fontSize: 12, borderRadius: 8, border: '1px solid #e5e7eb' }}
             formatter={(value: number | undefined) => value != null ? [formatMoney(value)] : ['']}
             labelFormatter={(label) => {
-              const d = new Date(String(label));
+              const d = parseDay(String(label));
               return granularity === 'day'
                 ? d.toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' })
                 : d.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
@@ -75,6 +82,9 @@ export default function TimeSeriesChart({ data, xKey, lines, series, title, gran
               name={line.name}
               strokeWidth={2}
               dot={{ r: 3 }}
+              isAnimationActive={!reducedMotion}
+              animationDuration={700}
+              animationEasing="ease-in-out"
             />
           ))}
         </LineChart>

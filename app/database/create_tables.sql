@@ -8,7 +8,7 @@
 -- ============================================================================
 
 -- Products table: catalog of items available for resale, plus the user's own
--- items sold one-off (kind='personal'). Personal products are excluded from stats views.
+-- items (kind='personal', excluded from stats views) and single items flipped once (kind='one_off').
 -- Each product has a unique name, category type, supplier cost (CNY), and stock count.
 CREATE TABLE products (
     product_id int GENERATED ALWAYS AS IDENTITY PRIMARY KEY NOT NULL,
@@ -16,7 +16,7 @@ CREATE TABLE products (
     product_type varchar(40),                  -- category grouping (e.g. "Shirts", "Accessories")
     cost NUMERIC(10, 2) NOT NULL,              -- supplier cost in CNY (Chinese Yuan)
     stock_quantity INT DEFAULT 0,              -- current inventory count
-    kind varchar(10) NOT NULL DEFAULT 'business' CONSTRAINT products_kind_chk CHECK (kind IN ('business', 'personal'))  -- 'business' = resale stock, 'personal' = one-off sale of my own items (excluded from stats views)
+    kind varchar(10) NOT NULL DEFAULT 'business' CONSTRAINT products_kind_chk CHECK (kind IN ('business', 'personal', 'one_off'))  -- 'business' = resale stock, 'one_off' = single item flipped once (counted in stats), 'personal' = sale of my own items (excluded from stats views)
 );
 
 -- Orders table: customer orders placed across different sales platforms.

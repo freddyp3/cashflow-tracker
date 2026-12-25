@@ -42,7 +42,10 @@ public abstract class AbstractPostgresIT {
                     "/docker-entrypoint-initdb.d/05-migration-004.sql")
             .withCopyFileToContainer(
                     MountableFile.forHostPath(Path.of("database", "migrations", "005_product_kind.sql")),
-                    "/docker-entrypoint-initdb.d/06-migration-005.sql");
+                    "/docker-entrypoint-initdb.d/06-migration-005.sql")
+            .withCopyFileToContainer(
+                    MountableFile.forHostPath(Path.of("database", "migrations", "006_one_off_products.sql")),
+                    "/docker-entrypoint-initdb.d/07-migration-006.sql");
 
     @ServiceConnection
     static GenericContainer<?> redis = new GenericContainer<>("redis:7-alpine").withExposedPorts(6379);

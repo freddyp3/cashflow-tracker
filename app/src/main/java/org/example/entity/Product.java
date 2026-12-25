@@ -37,9 +37,9 @@ public class Product {
     private Integer stockQuantity = 0;
 
     /**
-     * Product kind: {@code "business"} (resale stock, the default) or
-     * {@code "personal"} (one-off sale of the owner's own items). Personal
-     * products are excluded from the analytics views.
+     * Product kind: {@code "business"} (resale stock, the default),
+     * {@code "one_off"} (a single item flipped once, counted in analytics) or
+     * {@code "personal"} (the owner's own items, excluded from analytics).
      */
     @Column(name = "kind", nullable = false, length = 10)
     private String kind = "business";

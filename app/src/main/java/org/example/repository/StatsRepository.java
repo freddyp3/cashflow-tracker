@@ -56,9 +56,9 @@ public class StatsRepository {
     /** Product stats filtered by country (ILIKE match on shipping_location). */
     public List<Map<String, Object>> getProductStatsByCountry(String country) {
         return jdbc.queryForList(
-            "SELECT b.product_id, b.product_name, " + PRODUCT_AGGREGATES
+            "SELECT b.product_id, b.product_name, b.kind, " + PRODUCT_AGGREGATES
                 + " FROM vw_product_base AS b" + COUNTRY_FILTER
-                + " GROUP BY 1, 2 ORDER BY 1",
+                + " GROUP BY 1, 2, 3 ORDER BY 1",
             country);
     }
 
@@ -131,8 +131,8 @@ public class StatsRepository {
 
     private static final Series PLATFORM = new Series("vw_platform_", "vw_base", "b.platform",
             "SUM(b.item_count)", "platform", "1, 2", "1, 2", "platform, %s");
-    private static final Series PRODUCT = new Series("vw_product_", "vw_product_base", "b.product_id, b.product_name",
-            "COUNT(*)", "product_id", "1, 2, 3", "1, 3", "product_id, %s");
+    private static final Series PRODUCT = new Series("vw_product_", "vw_product_base", "b.product_id, b.product_name, b.kind",
+            "COUNT(*)", "product_id", "1, 2, 3, 4", "1, 4", "product_id, %s");
     private static final Series PRODUCT_BY_PLATFORM = new Series("vw_product_by_platform_", "vw_product_base",
             "b.product_id, b.product_name, b.platform", "COUNT(*)", null, "1, 2, 3, 4", "1, 3, 4", "product_id, platform, %s");
 

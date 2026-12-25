@@ -17,7 +17,7 @@ import java.util.Set;
 @Service
 public class ProductService {
 
-    private static final Set<String> VALID_KINDS = Set.of("business", "personal");
+    private static final Set<String> VALID_KINDS = Set.of("business", "personal", "one_off");
     private static final String DEFAULT_KIND = "business";
 
     private final ProductRepository repo;

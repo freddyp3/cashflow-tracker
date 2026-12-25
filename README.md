@@ -85,6 +85,9 @@ docker compose up --build
 - API: http://localhost:8080/api/health
 - Worker: http://localhost:8090/health
 
+To try it with made-up data instead of your own, run `./scripts/mock-up.sh`
+(see [mock/README.md](mock/README.md)).
+
 The default compose stack runs the worker against the Pub/Sub emulator with no
 Gmail token; for the real Gmail + Pub/Sub configuration see
 [worker/README.md](worker/README.md).
@@ -102,6 +105,7 @@ psql cashflow_tracker_db -f app/database/migrations/002_external_ref.sql
 psql cashflow_tracker_db -f app/database/migrations/003_coordinates_platforms.sql
 psql cashflow_tracker_db -f app/database/migrations/004_drop_personal_hauls.sql
 psql cashflow_tracker_db -f app/database/migrations/005_product_kind.sql
+psql cashflow_tracker_db -f app/database/migrations/006_one_off_products.sql
 
 # backend — http://localhost:8080
 ./gradlew :app:bootRun

@@ -50,6 +50,7 @@ func TestMatchProduct(t *testing.T) {
 			{ProductID: 1, ProductName: "Penguin Shirt"},
 			{ProductID: 2, ProductName: "Denim Jacket"},
 			{ProductID: 3, ProductName: "Personal Hoodie", Kind: "personal"},
+			{ProductID: 4, ProductName: "Dragon Big Pony Polo", Kind: "one_off"},
 		})
 	}))
 	defer srv.Close()
@@ -87,6 +88,22 @@ func TestMatchProduct(t *testing.T) {
 	}
 	if m != nil {
 		t.Fatalf("personal product must never match, got %+v", m)
+	}
+
+	m, err = c.MatchProduct(ctx, "Ralph Lauren Dragon Big Pony Polo Size M", 0.45)
+	if err != nil {
+		t.Fatalf("MatchProduct one-off: %v", err)
+	}
+	if m == nil || m.ProductID != 4 {
+		t.Fatalf("one-off by containment = %+v, want product 4", m)
+	}
+
+	m, err = c.MatchProduct(ctx, "Dragon Big Pony Shirt", 0.45)
+	if err != nil {
+		t.Fatalf("MatchProduct similar one-off: %v", err)
+	}
+	if m != nil && m.ProductID == 4 {
+		t.Fatalf("one-off must not match a merely similar title, got %+v", m)
 	}
 }
 

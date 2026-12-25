@@ -1,17 +1,27 @@
 /**
  * Product management page with full CRUD.
- * Lists all products with CN¥→CA$ cost equivalents and low-stock badges.
+ * The Catalog tab lists restocked products with CN¥→CA$ cost equivalents and
+ * low-stock badges; the One-offs tab lists single items and how they sold.
  * Create/edit happens in a Drawer; delete is confirmed via ConfirmDialog.
  * Uses React Query for data fetching and cache invalidation on mutations.
  */
 import { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { getProducts, createProduct, updateProduct, deleteProduct } from '../api/products';
+import { getOrders } from '../api/orders';
 import { getRate } from '../api/currency';
 import type { Product } from '../types';
 import { Button, ConfirmDialog, Drawer, EmptyState, ErrorState, TableSkeleton } from '../components/ui';
 import ProductList from '../components/products/ProductList';
+import OneOffList from '../components/products/OneOffList';
 import ProductForm from '../components/products/ProductForm';
+
+type ProductsTab = 'catalog' | 'one-offs';
+
+const TABS: { id: ProductsTab; label: string }[] = [
+  { id: 'catalog', label: 'Catalog' },
+  { id: 'one-offs', label: 'One-offs' },
+];
 
 export default function ProductsPage() {
   const queryClient = useQueryClient();
@@ -19,10 +29,17 @@ export default function ProductsPage() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [deleting, setDeleting] = useState<Product | null>(null);
   const [showPersonal, setShowPersonal] = useState(false);
+  const [tab, setTab] = useState<ProductsTab>('catalog');
 
   const productsQuery = useQuery({
     queryKey: ['products'],
     queryFn: getProducts,
+  });
+
+  const ordersQuery = useQuery({
+    queryKey: ['orders'],
+    queryFn: () => getOrders(),
+    enabled: tab === 'one-offs',
   });
 
   const { data: cnyRate } = useQuery({
@@ -72,7 +89,17 @@ export default function ProductsPage() {
   }
 
   const allProducts = productsQuery.data ?? [];
-  const products = showPersonal ? allProducts : allProducts.filter((p) => p.kind !== 'personal');
+  const oneOffs = allProducts.filter((p) => p.kind === 'one_off');
+  const catalog = allProducts.filter((p) => p.kind !== 'one_off' && (showPersonal || p.kind !== 'personal'));
+  const showingOneOffs = tab === 'one-offs';
+  const products = showingOneOffs ? oneOffs : catalog;
+  const isLoading = productsQuery.isLoading || (showingOneOffs && ordersQuery.isLoading);
+  const isError = productsQuery.isError || (showingOneOffs && ordersQuery.isError);
+  const newButton = (
+    <Button onClick={() => { setEditing(null); setDrawerOpen(true); }}>
+      {showingOneOffs ? '+ New One-off' : '+ New Product'}
+    </Button>
+  );
   const saveMutation = editing ? updateMutation : createMutation;
 
   return (
@@ -80,39 +107,74 @@ export default function ProductsPage() {
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-semibold text-gray-900">Products</h1>
         <div className="flex items-center gap-4">
-          <label className="flex items-center gap-2 text-sm text-gray-600">
-            <input
-              type="checkbox"
-              checked={showPersonal}
-              onChange={(e) => setShowPersonal(e.target.checked)}
-            />
-            Show personal
-          </label>
-          <Button onClick={() => { setEditing(null); setDrawerOpen(true); }}>+ New Product</Button>
+          {!showingOneOffs && (
+            <label className="flex items-center gap-2 text-sm text-gray-600">
+              <input
+                type="checkbox"
+                checked={showPersonal}
+                onChange={(e) => setShowPersonal(e.target.checked)}
+              />
+              Show personal
+            </label>
+          )}
+          {newButton}
         </div>
       </div>
 
-      {productsQuery.isLoading ? (
-        <TableSkeleton rows={5} cols={6} />
-      ) : productsQuery.isError ? (
-        <ErrorState onRetry={() => productsQuery.refetch()} />
-      ) : products.length === 0 ? (
-        <EmptyState
-          title="No products yet"
-          action={<Button onClick={() => { setEditing(null); setDrawerOpen(true); }}>+ New Product</Button>}
-        />
-      ) : (
-        <ProductList
-          products={products}
-          cnyRate={cnyRate}
-          onEdit={(p) => { setEditing(p); setDrawerOpen(true); }}
-          onDelete={setDeleting}
-        />
-      )}
+      <div role="tablist" aria-label="Product groups" className="flex gap-2 mb-4">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`tab-${t.id}`}
+            aria-controls="products-panel"
+            aria-selected={tab === t.id}
+            onClick={() => setTab(t.id)}
+            className={`px-3 py-1.5 rounded-md text-sm font-medium transition-colors ${
+              tab === t.id
+                ? 'bg-amber-500 text-white'
+                : 'bg-white text-gray-600 border border-gray-300 hover:bg-gray-50'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div role="tabpanel" id="products-panel" aria-labelledby={`tab-${tab}`}>
+        {isLoading ? (
+          <TableSkeleton rows={5} cols={6} />
+        ) : isError ? (
+          <ErrorState
+            onRetry={() => {
+              void productsQuery.refetch();
+              if (showingOneOffs) void ordersQuery.refetch();
+            }}
+          />
+        ) : products.length === 0 ? (
+          <EmptyState title={showingOneOffs ? 'No one-offs yet' : 'No products yet'} action={newButton} />
+        ) : showingOneOffs ? (
+          <OneOffList
+            products={products}
+            orders={ordersQuery.data ?? []}
+            cnyRate={cnyRate}
+            onEdit={(p) => { setEditing(p); setDrawerOpen(true); }}
+            onDelete={setDeleting}
+          />
+        ) : (
+          <ProductList
+            products={products}
+            cnyRate={cnyRate}
+            onEdit={(p) => { setEditing(p); setDrawerOpen(true); }}
+            onDelete={setDeleting}
+          />
+        )}
+      </div>
 
       <Drawer
         open={drawerOpen}
-        title={editing ? 'Edit Product' : 'New Product'}
+        title={editing ? 'Edit Product' : showingOneOffs ? 'New One-off' : 'New Product'}
         onClose={closeDrawer}
         footer={
           <div className="flex justify-end gap-3">
@@ -127,9 +189,10 @@ export default function ProductsPage() {
         }
       >
         <ProductForm
-          key={editing?.productId ?? 'new'}
+          key={editing?.productId ?? `new-${tab}`}
           product={editing}
           cnyRate={cnyRate}
+          defaultKind={showingOneOffs ? 'one_off' : 'business'}
           onSubmit={handleSubmit}
         />
       </Drawer>

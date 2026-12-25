@@ -3,6 +3,7 @@
  * localeCompare, nulls last. `format: 'margin'` draws an in-cell bar, and the
  * top `highlightTop` rows by `highlightKey` get an amber highlight.
  */
+import type { ReactNode } from 'react';
 import { EmptyState, SortableHeader, formatMoney } from '../ui';
 import type { Row } from '../../api/stats';
 
@@ -10,6 +11,8 @@ export interface StatsColumn {
   key: string;
   label: string;
   format?: 'currency' | 'cny' | 'number' | 'margin';
+  /** Custom cell content; sorting still uses the raw value. */
+  render?: (row: Row) => ReactNode;
 }
 
 interface Props {
@@ -116,7 +119,7 @@ export default function StatsTable({
                     key={col.key}
                     className={`px-4 py-3 ${isRightAligned(col.format) ? 'text-right text-gray-900' : 'text-left text-gray-700'}`}
                   >
-                    {col.format === 'margin' ? <MarginCell value={row[col.key]} /> : formatValue(row[col.key], col.format)}
+                    {col.render ? col.render(row) : col.format === 'margin' ? <MarginCell value={row[col.key]} /> : formatValue(row[col.key], col.format)}
                   </td>
                 ))}
               </tr>

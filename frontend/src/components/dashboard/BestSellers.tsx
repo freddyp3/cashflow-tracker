@@ -1,4 +1,4 @@
-/** Top-5 products by units sold. */
+/** Top-5 restocked products by units sold; one-offs only ever sell once. */
 import { EmptyState, ErrorState, TableSkeleton, formatMoney } from '../ui';
 import type { Row } from '../../api/stats';
 
@@ -10,7 +10,8 @@ interface Props {
 }
 
 export default function BestSellers({ rows, loading, error, onRetry }: Props) {
-  const bestSellers = [...rows]
+  const bestSellers = rows
+    .filter((r) => r.kind !== 'one_off')
     .sort((a, b) => (Number(b.units_sold) || 0) - (Number(a.units_sold) || 0))
     .slice(0, 5);
 

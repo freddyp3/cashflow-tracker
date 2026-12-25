@@ -73,12 +73,13 @@ SELECT p.product_id,
 	   p.cost AS item_cost_yuan,                               -- original supplier cost in CNY
        o.platform,
        o.order_date,
-       o.shipping_location
+       o.shipping_location,
+       p.kind                                                  -- 'business' or 'one_off'
 FROM orders AS o
 JOIN order_items AS oi ON o.order_id = oi.order_id
 JOIN vw_counts AS c ON o.order_id = c.order_id
 JOIN products AS p ON oi.product_id = p.product_id
-WHERE o.disputed = FALSE AND o.draft = FALSE AND p.kind = 'business';
+WHERE o.disputed = FALSE AND o.draft = FALSE AND p.kind <> 'personal';
 
 -- ── Aggregate Stats Views ─────────────────────────────────────────────────────
 
@@ -100,9 +101,10 @@ SELECT b.product_id,
 	   ROUND(SUM(b.profit) / COUNT(*), 2) AS avg_product_profit,
    	   ROUND(SUM(b.shipping) / COUNT(*), 2) AS avg_shipping_per_unit,
 	   ROUND(SUM(b.profit)/SUM(b.revenue), 2) AS product_profit_margin,
-	   COUNT(*) AS units_sold
+	   COUNT(*) AS units_sold,
+	   b.kind
 FROM vw_product_base AS b
-GROUP BY 1, 2;
+GROUP BY 1, 2, b.kind;
 
 -- vw_platform_stats: per-platform totals and averages across all products.
 CREATE OR REPLACE VIEW vw_platform_stats AS
@@ -167,9 +169,10 @@ SELECT b.product_id,
 	   SUM(b.total_cost) AS month_cost,
 	   SUM(b.revenue) AS month_revenue,
 	   SUM(b.profit) AS month_profit,
-	   COUNT(*) AS month_units_sold
+	   COUNT(*) AS month_units_sold,
+	   b.kind
 FROM vw_product_base AS b
-GROUP BY 1, 2, 3;
+GROUP BY 1, 2, 3, b.kind;
 
 -- vw_product_by_platform_month: product-by-platform metrics grouped by month.
 CREATE OR REPLACE VIEW vw_product_by_platform_month AS
@@ -205,9 +208,10 @@ SELECT b.product_id,
 	   SUM(b.total_cost) AS day_cost,
 	   SUM(b.revenue) AS day_revenue,
 	   SUM(b.profit) AS day_profit,
-	   COUNT(*) AS day_units_sold
+	   COUNT(*) AS day_units_sold,
+	   b.kind
 FROM vw_product_base AS b
-GROUP BY 1, 2, 3;
+GROUP BY 1, 2, 3, b.kind;
 
 -- vw_product_by_platform_day: product-by-platform metrics grouped by day.
 CREATE OR REPLACE VIEW vw_product_by_platform_day AS

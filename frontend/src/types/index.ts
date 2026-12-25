@@ -1,5 +1,8 @@
-/** 'business' = resale stock; 'personal' = one-off sale of the user's own items. */
-export type ProductKind = 'business' | 'personal';
+/**
+ * 'business' = resale stock; 'one_off' = a single item flipped once (counted in
+ * stats); 'personal' = the user's own items (excluded from stats).
+ */
+export type ProductKind = 'business' | 'personal' | 'one_off';
 
 /** A product in the catalog. Costs are stored in CNY (Chinese Yuan). */
 export interface Product {
