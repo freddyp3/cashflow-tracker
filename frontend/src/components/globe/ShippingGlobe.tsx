@@ -10,6 +10,7 @@ import isWebGLAvailable from './webglSupport';
 import useReducedMotion from './useReducedMotion';
 import { VANCOUVER, aggregateDestinations, pointRadius, summarize } from './aggregate';
 import { isPersonalOrder } from '../orders/isPersonalOrder';
+import { groundAt, buildLand, loadLandRelief } from './landRelief';
 import type { GlobeSummary } from './aggregate';
 
 interface PointDatum {
@@ -28,6 +29,8 @@ interface ArcDatum {
   startLng: number;
   endLat: number;
   endLng: number;
+  startAltitude: number;
+  endAltitude: number;
   /** The moving pulse; otherwise the faint fixed line it travels along. */
   pulse: boolean;
   /** 0–1 offset so the pulses don't all leave at once. */
@@ -35,20 +38,16 @@ interface ArcDatum {
 }
 
 const LAND = '#f59e0b';
-const OCEAN = '#fffaf0';
+const OCEAN = '#f7eedd';
 const GREEN = '#15803d';
 const TRACK = 'rgba(21, 128, 61, 0.5)';
 const PULSE = ['rgba(21, 128, 61, 0)', GREEN];
 
-/** A dot with a white rim, so it reads over both land and sea. */
-const dot = (lat: number, lng: number, radius: number, extra: Partial<PointDatum> = {}): PointDatum[] => [
-  { lat, lng, color: '#ffffff', radius: radius * 1.45, altitude: 0.007, ...extra },
-  { lat, lng, color: GREEN, radius, altitude: 0.009, ...extra },
+/** A dot with a white rim, standing just proud of the land around it. */
+const dot = (lat: number, lng: number, radius: number, ground: number, extra: Partial<PointDatum> = {}): PointDatum[] => [
+  { lat, lng, color: '#ffffff', radius: radius * 1.45, altitude: ground + 0.004, ...extra },
+  { lat, lng, color: GREEN, radius, altitude: ground + 0.008, ...extra },
 ];
-
-interface CountryFeature {
-  [key: string]: unknown;
-}
 
 const tooltipHtml = (p: object): string => {
   const d = p as PointDatum;
@@ -78,44 +77,51 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
   );
 
   const ordersQuery = useQuery({ queryKey: ['orders'], queryFn: () => getOrders(), enabled: webglSupported });
-  const countriesQuery = useQuery({
+  const reliefQuery = useQuery({
     enabled: webglSupported,
-    queryKey: ['countries-110m'],
-    queryFn: () =>
-      fetch('/data/countries-110m.json').then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
-        return r.json();
-      }),
+    queryKey: ['land-relief'],
+    queryFn: loadLandRelief,
     staleTime: Infinity,
   });
+  const relief = reliefQuery.data;
 
   const dests = useMemo(
     () => aggregateDestinations((ordersQuery.data ?? []).filter((o) => !isPersonalOrder(o))),
     [ordersQuery.data],
   );
-  const countries: CountryFeature[] = countriesQuery.data?.features ?? [];
-  const ready = webglSupported && ordersQuery.isSuccess && countriesQuery.isSuccess;
+  /** Destinations with the height of the ground they stand on; Vancouver's is separate. */
+  const places = useMemo(
+    () => dests.map((d) => ({ ...d, ground: relief ? groundAt(relief, d.lat, d.lng) : 0 })),
+    [dests, relief],
+  );
+  const origin = useMemo(
+    () => ({ ...VANCOUVER, ground: relief ? groundAt(relief, VANCOUVER.lat, VANCOUVER.lng) : 0 }),
+    [relief],
+  );
+  const ready = webglSupported && ordersQuery.isSuccess && reliefQuery.isSuccess;
 
   const points = useMemo<PointDatum[]>(
     () => [
-      ...dot(VANCOUVER.lat, VANCOUVER.lng, 0.8),
-      ...dests.flatMap((d) =>
-        dot(d.lat, d.lng, pointRadius(d.orders), {
+      ...dot(origin.lat, origin.lng, 0.8, origin.ground),
+      ...places.flatMap((d) =>
+        dot(d.lat, d.lng, pointRadius(d.orders), d.ground, {
           location: d.location,
           orders: d.orders,
           revenue: d.revenue,
         }),
       ),
     ],
-    [dests],
+    [origin, places],
   );
 
   const arcs = useMemo<ArcDatum[]>(
     () =>
-      dests.flatMap((d, i) => {
+      places.flatMap((d, i) => {
         const route = {
-          startLat: VANCOUVER.lat,
-          startLng: VANCOUVER.lng,
+          startLat: origin.lat,
+          startLng: origin.lng,
+          startAltitude: origin.ground,
+          endAltitude: d.ground,
           endLat: d.lat,
           endLng: d.lng,
           phase: (i * 0.618) % 1,
@@ -123,15 +129,37 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
         const track = { ...route, pulse: false };
         return reducedMotion ? [track] : [track, { ...route, pulse: true }];
       }),
-    [dests, reducedMotion],
+    [origin, places, reducedMotion],
   );
 
   useEffect(() => {
     if (!globeReady) return;
-    const key = new DirectionalLight('#ffffff', 0.5);
-    key.position.set(-1, 1.5, 1);
-    globeRef.current?.lights([new AmbientLight('#ffffff', 2.9), key]);
+    const globe = globeRef.current;
+    if (!globe) return;
+    // The key light rides on the camera, so the relief is lit from the upper
+    // left whichever way the globe is turned.
+    const camera = globe.camera();
+    const key = new DirectionalLight('#ffffff', 1.5);
+    key.position.set(-260, 260, 0);
+    camera.add(key);
+    globe.scene().add(camera);
+    globe.lights([new AmbientLight('#fff4e6', 2.3)]);
+    return () => {
+      camera.remove(key);
+    };
   }, [globeReady]);
+
+  useEffect(() => {
+    const scene = globeReady ? globeRef.current?.scene() : undefined;
+    if (!scene || !relief) return;
+    const land = buildLand(relief);
+    scene.add(land);
+    return () => {
+      scene.remove(land);
+      land.geometry.dispose();
+      land.material.dispose();
+    };
+  }, [globeReady, relief]);
 
   useEffect(() => {
     if (!globeReady) return;
@@ -186,14 +214,14 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
     );
   }
 
-  if (ordersQuery.isError || countriesQuery.isError) {
-    const err = (ordersQuery.error ?? countriesQuery.error) as Error | null;
+  if (ordersQuery.isError || reliefQuery.isError) {
+    const err = (ordersQuery.error ?? reliefQuery.error) as Error | null;
     return (
       <ErrorState
         message={`Error: ${err?.message ?? 'Failed to load data'}`}
         onRetry={() => {
           void ordersQuery.refetch();
-          void countriesQuery.refetch();
+          void reliefQuery.refetch();
         }}
       />
     );
@@ -225,12 +253,6 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
             atmosphereColor={LAND}
             atmosphereAltitude={0.1}
             onGlobeReady={() => setGlobeReady(true)}
-            hexPolygonsData={countries}
-            hexPolygonResolution={3}
-            hexPolygonMargin={0.35}
-            hexPolygonUseDots
-            hexPolygonColor={() => LAND}
-            hexPolygonAltitude={0.004}
             pointsData={points}
             pointLat="lat"
             pointLng="lng"
@@ -245,6 +267,8 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
             arcStartLng="startLng"
             arcEndLat="endLat"
             arcEndLng="endLng"
+            arcStartAltitude="startAltitude"
+            arcEndAltitude="endAltitude"
             arcColor={(a: object) => ((a as ArcDatum).pulse ? PULSE : TRACK)}
             arcAltitudeAutoScale={0.35}
             arcStroke={(a: object) => ((a as ArcDatum).pulse ? 0.7 : 0.25)}

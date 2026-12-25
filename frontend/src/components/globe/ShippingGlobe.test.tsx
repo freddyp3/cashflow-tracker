@@ -1,6 +1,3 @@
-/// <reference types="node" />
-import { readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ShippingGlobe from './ShippingGlobe';
@@ -22,20 +19,20 @@ vi.mock('./webglSupport', () => ({
   default: vi.fn(() => true),
 }));
 
+vi.mock('./landRelief', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./landRelief')>()),
+  loadLandRelief: vi.fn(),
+}));
+
 vi.mock('../../api/orders', () => ({
   getOrders: vi.fn(),
 }));
 
 import isWebGLAvailable from './webglSupport';
 import { getOrders } from '../../api/orders';
+import { loadLandRelief, type LandRelief } from './landRelief';
 
-const mockFetch = vi.fn();
-globalThis.fetch = mockFetch;
-
-const geoJsonResponse = {
-  ok: true,
-  json: () => Promise.resolve({ features: [{ type: 'Feature' }] }),
-};
+const emptyRelief: LandRelief = { width: 2, height: 2, pixels: new Uint8ClampedArray(16) };
 
 const order = (over: Partial<Order>): Order => ({
   orderId: 1,
@@ -92,21 +89,21 @@ function mockMatchMedia(matches: boolean) {
 
 describe('ShippingGlobe', () => {
   beforeEach(() => {
-    mockFetch.mockReset();
+    vi.mocked(loadLandRelief).mockReset();
     vi.mocked(getOrders).mockReset();
     vi.mocked(isWebGLAvailable).mockReturnValue(true);
     delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
   it('shows a skeleton while loading', () => {
-    mockFetch.mockReturnValue(new Promise(() => {}));
+    vi.mocked(loadLandRelief).mockReturnValue(new Promise(() => {}));
     vi.mocked(getOrders).mockReturnValue(new Promise(() => {}));
     renderGlobe();
     expect(screen.getByRole('status', { name: 'Loading globe' })).toBeInTheDocument();
   });
 
   it('shows an error state with Retry when fetch fails', async () => {
-    mockFetch.mockRejectedValue(new Error('Network error'));
+    vi.mocked(loadLandRelief).mockRejectedValue(new Error('Network error'));
     vi.mocked(getOrders).mockResolvedValue([]);
     renderGlobe();
     await waitFor(() => {
@@ -116,7 +113,7 @@ describe('ShippingGlobe', () => {
   });
 
   it('draws a rimmed dot per place, and a track and a pulse per destination', async () => {
-    mockFetch.mockResolvedValue(geoJsonResponse);
+    vi.mocked(loadLandRelief).mockResolvedValue(emptyRelief);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     renderGlobe();
     await waitFor(() => {
@@ -128,7 +125,7 @@ describe('ShippingGlobe', () => {
   });
 
   it('calls onReady with the aggregate summary', async () => {
-    mockFetch.mockResolvedValue(geoJsonResponse);
+    vi.mocked(loadLandRelief).mockResolvedValue(emptyRelief);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     const onReady = vi.fn();
     renderGlobe({ onReady });
@@ -141,7 +138,7 @@ describe('ShippingGlobe', () => {
 
   it('drops the moving pulses under prefers-reduced-motion', async () => {
     mockMatchMedia(true);
-    mockFetch.mockResolvedValue(geoJsonResponse);
+    vi.mocked(loadLandRelief).mockResolvedValue(emptyRelief);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     renderGlobe();
     await waitFor(() => {
@@ -153,21 +150,10 @@ describe('ShippingGlobe', () => {
 
   it('shows the WebGL fallback copy when WebGL is unavailable', () => {
     vi.mocked(isWebGLAvailable).mockReturnValue(false);
-    mockFetch.mockReturnValue(new Promise(() => {}));
+    vi.mocked(loadLandRelief).mockReturnValue(new Promise(() => {}));
     vi.mocked(getOrders).mockReturnValue(new Promise(() => {}));
     renderGlobe();
     expect(screen.getByText(/The globe couldn't be displayed/)).toBeInTheDocument();
-    expect(mockFetch).not.toHaveBeenCalled();
+    expect(loadLandRelief).not.toHaveBeenCalled();
   });
-});
-
-it('has no degenerate rings in the map data, which would stop the land from drawing', () => {
-  const path = resolve(process.cwd(), 'public/data/countries-110m.json');
-  const { features } = JSON.parse(readFileSync(path, 'utf8'));
-  for (const { properties, geometry } of features) {
-    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
-    for (const [ring] of polygons) {
-      expect(new Set(ring.map(String)).size, properties.name).toBeGreaterThan(2);
-    }
-  }
 });
