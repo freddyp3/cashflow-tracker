@@ -126,7 +126,7 @@ func TestDraftWhenNoProductMatch(t *testing.T) {
 
 func TestRealOrderWhenPriceAndProduct(t *testing.T) {
 	tr := &fakeTracker{rate: decimal.NewFromFloat(1.4),
-		match: &tracker.ProductMatch{ProductID: 7, ProductName: "Vintage Canvas Field Jacket", Score: 1.0}}
+		match: &tracker.ProductMatch{ProductID: 7, ProductName: "Vintage Canvas Field Jacket", Cost: decimal.NewFromInt(100), Score: 1.0}}
 	p, historyFile := newProcessor(t, fakeMail{msgs: []mail.Message{
 		grailedMsg("m3", "Congrats, you sold Vintage Canvas Field Jacket",
 			"Order #: GRD-884213\nBuyer: marta.k\nSold price: $185.00\nShipping: $12.50\nSize: M\nShips to: Portland, OR, USA"),
@@ -149,7 +149,8 @@ func TestRealOrderWhenPriceAndProduct(t *testing.T) {
 		t.Fatalf("items = %v", u.req.Items)
 	}
 	item := u.req.Items[0]
-	if item.ProductID != 7 || !item.ItemPaid.Equal(decimal.NewFromFloat(259.00)) {
+	// The item's cost (100 * 1.4), not the 259.00 it sold for.
+	if item.ProductID != 7 || !item.ItemPaid.Equal(decimal.NewFromInt(140)) {
 		t.Errorf("item = %+v", item)
 	}
 	wantItemNote := "Matched 'Vintage Canvas Field Jacket' -> 'Vintage Canvas Field Jacket' (100% confidence)"

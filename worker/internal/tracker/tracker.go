@@ -22,19 +22,22 @@ import (
 
 // Product is the subset of the Spring product entity the matcher needs.
 type Product struct {
-	ProductID   int    `json:"productId"`
-	ProductName string `json:"productName"`
-	Kind        string `json:"kind"`
+	ProductID   int             `json:"productId"`
+	ProductName string          `json:"productName"`
+	Kind        string          `json:"kind"`
+	Cost        decimal.Decimal `json:"cost"` // CNY
 }
 
 // ProductMatch is the best fuzzy match for a listing title.
 type ProductMatch struct {
 	ProductID   int
 	ProductName string
+	Cost        decimal.Decimal // CNY
 	Score       float64
 }
 
-// OrderItemRequest mirrors the Spring OrderItemRequest DTO.
+// OrderItemRequest mirrors the Spring OrderItemRequest DTO. ItemPaid is what
+// the seller paid for the item, in CAD: the stats views subtract it from revenue.
 type OrderItemRequest struct {
 	ProductID int             `json:"productId"`
 	ItemPaid  decimal.Decimal `json:"itemPaid"`
@@ -180,7 +183,7 @@ func (c *Client) MatchProduct(ctx context.Context, listingTitle string, cutoff f
 			score = similarity(nameL, title)
 		}
 		if score >= cutoff && (best == nil || score > best.Score) {
-			best = &ProductMatch{ProductID: p.ProductID, ProductName: name, Score: score}
+			best = &ProductMatch{ProductID: p.ProductID, ProductName: name, Cost: p.Cost, Score: score}
 		}
 	}
 	return best, nil

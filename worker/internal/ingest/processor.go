@@ -201,9 +201,13 @@ func (p *Processor) buildOrder(ctx context.Context, sale *parsers.ParsedSale, ms
 		}
 		if m != nil {
 			productMatched = true
+			cost, err := p.Tracker.ToCAD(ctx, m.Cost, "CNY")
+			if err != nil {
+				return "", tracker.OrderRequest{}, err
+			}
 			items = append(items, tracker.OrderItemRequest{
 				ProductID: m.ProductID,
-				ItemPaid:  revenue,
+				ItemPaid:  cost,
 				ItemSize:  sale.Size,
 				Note: fmt.Sprintf("Matched '%s' -> '%s' (%.0f%% confidence)",
 					*sale.ItemTitle, m.ProductName, m.Score*100),

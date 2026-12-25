@@ -47,7 +47,7 @@ func TestRateCachingOneCallPerCurrency(t *testing.T) {
 func TestMatchProduct(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode([]Product{
-			{ProductID: 1, ProductName: "Penguin Shirt"},
+			{ProductID: 1, ProductName: "Penguin Shirt", Cost: decimal.NewFromInt(70)},
 			{ProductID: 2, ProductName: "Denim Jacket"},
 			{ProductID: 3, ProductName: "Personal Hoodie", Kind: "personal"},
 			{ProductID: 4, ProductName: "Dragon Big Pony Polo", Kind: "one_off"},
@@ -62,7 +62,7 @@ func TestMatchProduct(t *testing.T) {
 	if err != nil {
 		t.Fatalf("MatchProduct: %v", err)
 	}
-	if m == nil || m.ProductID != 1 || m.Score != 1.0 {
+	if m == nil || m.ProductID != 1 || m.Score != 1.0 || !m.Cost.Equal(decimal.NewFromInt(70)) {
 		t.Fatalf("substring match = %+v, want product 1 score 1.0", m)
 	}
 
