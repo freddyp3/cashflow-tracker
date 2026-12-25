@@ -36,14 +36,14 @@ interface ArcDatum {
 
 const LAND = '#f59e0b';
 const OCEAN = '#fffaf0';
-const INK = '#1f2937';
-const TRACK = 'rgba(31, 41, 55, 0.4)';
-const PULSE = ['rgba(31, 41, 55, 0)', INK];
+const GREEN = '#15803d';
+const TRACK = 'rgba(21, 128, 61, 0.5)';
+const PULSE = ['rgba(21, 128, 61, 0)', GREEN];
 
 /** A dot with a white rim, so it reads over both land and sea. */
 const dot = (lat: number, lng: number, radius: number, extra: Partial<PointDatum> = {}): PointDatum[] => [
   { lat, lng, color: '#ffffff', radius: radius * 1.45, altitude: 0.007, ...extra },
-  { lat, lng, color: INK, radius, altitude: 0.009, ...extra },
+  { lat, lng, color: GREEN, radius, altitude: 0.009, ...extra },
 ];
 
 interface CountryFeature {
