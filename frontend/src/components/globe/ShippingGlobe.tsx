@@ -10,7 +10,7 @@ import isWebGLAvailable from './webglSupport';
 import useReducedMotion from './useReducedMotion';
 import { VANCOUVER, aggregateDestinations, pointRadius, summarize } from './aggregate';
 import { isPersonalOrder } from '../orders/isPersonalOrder';
-import { groundAt, buildLand, loadLandRelief } from './landRelief';
+import { groundAt, layerAltitude, layerColors, loadLandLayers } from './landLayers';
 import type { GlobeSummary } from './aggregate';
 
 interface PointDatum {
@@ -37,8 +37,7 @@ interface ArcDatum {
   phase: number;
 }
 
-const LAND = '#f59e0b';
-const OCEAN = '#f7eedd';
+const OCEAN = '#e6ebf2';
 const GREEN = '#15803d';
 const TRACK = 'rgba(21, 128, 61, 0.5)';
 const PULSE = ['rgba(21, 128, 61, 0)', GREEN];
@@ -77,13 +76,13 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
   );
 
   const ordersQuery = useQuery({ queryKey: ['orders'], queryFn: () => getOrders(), enabled: webglSupported });
-  const reliefQuery = useQuery({
+  const landQuery = useQuery({
     enabled: webglSupported,
-    queryKey: ['land-relief'],
-    queryFn: loadLandRelief,
+    queryKey: ['land-layers'],
+    queryFn: loadLandLayers,
     staleTime: Infinity,
   });
-  const relief = reliefQuery.data;
+  const layers = landQuery.data;
 
   const dests = useMemo(
     () => aggregateDestinations((ordersQuery.data ?? []).filter((o) => !isPersonalOrder(o))),
@@ -91,14 +90,19 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
   );
   /** Destinations with the height of the ground they stand on; Vancouver's is separate. */
   const places = useMemo(
-    () => dests.map((d) => ({ ...d, ground: relief ? groundAt(relief, d.lat, d.lng) : 0 })),
-    [dests, relief],
+    () => dests.map((d) => ({ ...d, ground: layers ? groundAt(layers, d.lat, d.lng) : 0 })),
+    [dests, layers],
   );
   const origin = useMemo(
-    () => ({ ...VANCOUVER, ground: relief ? groundAt(relief, VANCOUVER.lat, VANCOUVER.lng) : 0 }),
-    [relief],
+    () => ({ ...VANCOUVER, ground: layers ? groundAt(layers, VANCOUVER.lat, VANCOUVER.lng) : 0 }),
+    [layers],
   );
-  const ready = webglSupported && ordersQuery.isSuccess && reliefQuery.isSuccess;
+  const ready = webglSupported && ordersQuery.isSuccess && landQuery.isSuccess;
+
+  const land = useMemo(
+    () => (layers ?? []).map((l, i) => ({ ...l, ...layerColors(i), altitude: layerAltitude(l.metres) })),
+    [layers],
+  );
 
   const points = useMemo<PointDatum[]>(
     () => [
@@ -136,30 +140,18 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
     if (!globeReady) return;
     const globe = globeRef.current;
     if (!globe) return;
-    // The key light rides on the camera, so the relief is lit from the upper
+    // The key light rides on the camera, so the land is lit from the upper
     // left whichever way the globe is turned.
     const camera = globe.camera();
-    const key = new DirectionalLight('#ffffff', 1.5);
+    const key = new DirectionalLight('#ffffff', 1.1);
     key.position.set(-260, 260, 0);
     camera.add(key);
     globe.scene().add(camera);
-    globe.lights([new AmbientLight('#fff4e6', 2.3)]);
+    globe.lights([new AmbientLight('#ffffff', 2.5)]);
     return () => {
       camera.remove(key);
     };
   }, [globeReady]);
-
-  useEffect(() => {
-    const scene = globeReady ? globeRef.current?.scene() : undefined;
-    if (!scene || !relief) return;
-    const land = buildLand(relief);
-    scene.add(land);
-    return () => {
-      scene.remove(land);
-      land.geometry.dispose();
-      land.material.dispose();
-    };
-  }, [globeReady, relief]);
 
   useEffect(() => {
     if (!globeReady) return;
@@ -214,14 +206,14 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
     );
   }
 
-  if (ordersQuery.isError || reliefQuery.isError) {
-    const err = (ordersQuery.error ?? reliefQuery.error) as Error | null;
+  if (ordersQuery.isError || landQuery.isError) {
+    const err = (ordersQuery.error ?? landQuery.error) as Error | null;
     return (
       <ErrorState
         message={`Error: ${err?.message ?? 'Failed to load data'}`}
         onRetry={() => {
           void ordersQuery.refetch();
-          void reliefQuery.refetch();
+          void landQuery.refetch();
         }}
       />
     );
@@ -250,9 +242,16 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
             backgroundColor="#ffffff"
             globeMaterial={globeMaterial}
             showAtmosphere
-            atmosphereColor={LAND}
+            atmosphereColor="#cbd5e1"
             atmosphereAltitude={0.1}
             onGlobeReady={() => setGlobeReady(true)}
+            polygonsData={land}
+            polygonGeoJsonGeometry="geometry"
+            polygonAltitude="altitude"
+            polygonCapColor="top"
+            polygonSideColor="side"
+            polygonCapCurvatureResolution={3}
+            polygonsTransitionDuration={0}
             pointsData={points}
             pointLat="lat"
             pointLng="lng"

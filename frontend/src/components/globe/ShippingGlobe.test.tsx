@@ -19,9 +19,9 @@ vi.mock('./webglSupport', () => ({
   default: vi.fn(() => true),
 }));
 
-vi.mock('./landRelief', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('./landRelief')>()),
-  loadLandRelief: vi.fn(),
+vi.mock('./landLayers', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./landLayers')>()),
+  loadLandLayers: vi.fn(),
 }));
 
 vi.mock('../../api/orders', () => ({
@@ -30,9 +30,9 @@ vi.mock('../../api/orders', () => ({
 
 import isWebGLAvailable from './webglSupport';
 import { getOrders } from '../../api/orders';
-import { loadLandRelief, type LandRelief } from './landRelief';
+import { loadLandLayers, type LandLayer } from './landLayers';
 
-const emptyRelief: LandRelief = { width: 2, height: 2, pixels: new Uint8ClampedArray(16) };
+const land: LandLayer[] = [];
 
 const order = (over: Partial<Order>): Order => ({
   orderId: 1,
@@ -89,21 +89,21 @@ function mockMatchMedia(matches: boolean) {
 
 describe('ShippingGlobe', () => {
   beforeEach(() => {
-    vi.mocked(loadLandRelief).mockReset();
+    vi.mocked(loadLandLayers).mockReset();
     vi.mocked(getOrders).mockReset();
     vi.mocked(isWebGLAvailable).mockReturnValue(true);
     delete (window as { matchMedia?: unknown }).matchMedia;
   });
 
   it('shows a skeleton while loading', () => {
-    vi.mocked(loadLandRelief).mockReturnValue(new Promise(() => {}));
+    vi.mocked(loadLandLayers).mockReturnValue(new Promise(() => {}));
     vi.mocked(getOrders).mockReturnValue(new Promise(() => {}));
     renderGlobe();
     expect(screen.getByRole('status', { name: 'Loading globe' })).toBeInTheDocument();
   });
 
   it('shows an error state with Retry when fetch fails', async () => {
-    vi.mocked(loadLandRelief).mockRejectedValue(new Error('Network error'));
+    vi.mocked(loadLandLayers).mockRejectedValue(new Error('Network error'));
     vi.mocked(getOrders).mockResolvedValue([]);
     renderGlobe();
     await waitFor(() => {
@@ -113,7 +113,7 @@ describe('ShippingGlobe', () => {
   });
 
   it('draws a rimmed dot per place, and a track and a pulse per destination', async () => {
-    vi.mocked(loadLandRelief).mockResolvedValue(emptyRelief);
+    vi.mocked(loadLandLayers).mockResolvedValue(land);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     renderGlobe();
     await waitFor(() => {
@@ -125,7 +125,7 @@ describe('ShippingGlobe', () => {
   });
 
   it('calls onReady with the aggregate summary', async () => {
-    vi.mocked(loadLandRelief).mockResolvedValue(emptyRelief);
+    vi.mocked(loadLandLayers).mockResolvedValue(land);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     const onReady = vi.fn();
     renderGlobe({ onReady });
@@ -138,7 +138,7 @@ describe('ShippingGlobe', () => {
 
   it('drops the moving pulses under prefers-reduced-motion', async () => {
     mockMatchMedia(true);
-    vi.mocked(loadLandRelief).mockResolvedValue(emptyRelief);
+    vi.mocked(loadLandLayers).mockResolvedValue(land);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     renderGlobe();
     await waitFor(() => {
@@ -150,10 +150,10 @@ describe('ShippingGlobe', () => {
 
   it('shows the WebGL fallback copy when WebGL is unavailable', () => {
     vi.mocked(isWebGLAvailable).mockReturnValue(false);
-    vi.mocked(loadLandRelief).mockReturnValue(new Promise(() => {}));
+    vi.mocked(loadLandLayers).mockReturnValue(new Promise(() => {}));
     vi.mocked(getOrders).mockReturnValue(new Promise(() => {}));
     renderGlobe();
     expect(screen.getByText(/The globe couldn't be displayed/)).toBeInTheDocument();
-    expect(loadLandRelief).not.toHaveBeenCalled();
+    expect(loadLandLayers).not.toHaveBeenCalled();
   });
 });
