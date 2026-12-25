@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Globe from 'react-globe.gl';
 import type { GlobeMethods } from 'react-globe.gl';
-import { MeshPhongMaterial } from 'three';
+import { AmbientLight, DirectionalLight, MeshLambertMaterial } from 'three';
 import { getOrders } from '../../api/orders';
 import { ErrorState, Skeleton, formatMoney } from '../ui';
 import GlobeErrorBoundary from './GlobeErrorBoundary';
@@ -17,7 +17,7 @@ interface PointDatum {
   lng: number;
   color: string;
   radius: number;
-  label?: string;
+  altitude: number;
   location?: string;
   orders?: number;
   revenue?: number;
@@ -28,7 +28,23 @@ interface ArcDatum {
   startLng: number;
   endLat: number;
   endLng: number;
+  /** The moving pulse; otherwise the faint fixed line it travels along. */
+  pulse: boolean;
+  /** 0–1 offset so the pulses don't all leave at once. */
+  phase: number;
 }
+
+const LAND = '#f59e0b';
+const OCEAN = '#fffaf0';
+const INK = '#1f2937';
+const TRACK = 'rgba(31, 41, 55, 0.4)';
+const PULSE = ['rgba(31, 41, 55, 0)', INK];
+
+/** A dot with a white rim, so it reads over both land and sea. */
+const dot = (lat: number, lng: number, radius: number, extra: Partial<PointDatum> = {}): PointDatum[] => [
+  { lat, lng, color: '#ffffff', radius: radius * 1.45, altitude: 0.007, ...extra },
+  { lat, lng, color: INK, radius, altitude: 0.009, ...extra },
+];
 
 interface CountryFeature {
   [key: string]: unknown;
@@ -53,10 +69,11 @@ export interface ShippingGlobeProps {
 export default function ShippingGlobe({ size, height = 600, onReady }: ShippingGlobeProps) {
   const globeRef = useRef<GlobeMethods | undefined>(undefined);
   const [containerWidth, setContainerWidth] = useState(0);
+  const [globeReady, setGlobeReady] = useState(false);
   const reducedMotion = useReducedMotion();
   const webglSupported = useMemo(() => isWebGLAvailable(), []);
   const globeMaterial = useMemo(
-    () => new MeshPhongMaterial({ color: '#e5e7eb', shininess: 6 }),
+    () => new MeshLambertMaterial({ color: OCEAN }),
     [],
   );
 
@@ -81,29 +98,43 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
 
   const points = useMemo<PointDatum[]>(
     () => [
-      { ...VANCOUVER, color: '#166534', radius: 0.5, label: 'Vancouver (origin)' },
-      ...dests.map((d) => ({
-        ...d,
-        color: '#4ade80',
-        radius: pointRadius(d.orders),
-      })),
+      ...dot(VANCOUVER.lat, VANCOUVER.lng, 0.8),
+      ...dests.flatMap((d) =>
+        dot(d.lat, d.lng, pointRadius(d.orders), {
+          location: d.location,
+          orders: d.orders,
+          revenue: d.revenue,
+        }),
+      ),
     ],
     [dests],
   );
 
   const arcs = useMemo<ArcDatum[]>(
     () =>
-      dests.map((d) => ({
-        startLat: VANCOUVER.lat,
-        startLng: VANCOUVER.lng,
-        endLat: d.lat,
-        endLng: d.lng,
-      })),
-    [dests],
+      dests.flatMap((d, i) => {
+        const route = {
+          startLat: VANCOUVER.lat,
+          startLng: VANCOUVER.lng,
+          endLat: d.lat,
+          endLng: d.lng,
+          phase: (i * 0.618) % 1,
+        };
+        const track = { ...route, pulse: false };
+        return reducedMotion ? [track] : [track, { ...route, pulse: true }];
+      }),
+    [dests, reducedMotion],
   );
 
   useEffect(() => {
-    if (!ready) return;
+    if (!globeReady) return;
+    const key = new DirectionalLight('#ffffff', 0.5);
+    key.position.set(-1, 1.5, 1);
+    globeRef.current?.lights([new AmbientLight('#ffffff', 2.9), key]);
+  }, [globeReady]);
+
+  useEffect(() => {
+    if (!globeReady) return;
     const controls = globeRef.current?.controls();
     if (!controls) return;
     controls.autoRotate = !reducedMotion;
@@ -116,11 +147,11 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
     };
     controls.addEventListener('start', stopAutoRotate);
     globeRef.current?.pointOfView(
-      { lat: 35, lng: -60, altitude: size ? 2.2 : 1.8 },
+      { lat: 38, lng: -95, altitude: size ? 1.9 : 1.6 },
       0,
     );
     return () => controls.removeEventListener('start', stopAutoRotate);
-  }, [ready, reducedMotion, size]);
+  }, [globeReady, reducedMotion, size]);
 
   useEffect(() => {
     if (ordersQuery.isSuccess) {
@@ -191,30 +222,37 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
             backgroundColor="#ffffff"
             globeMaterial={globeMaterial}
             showAtmosphere
-            atmosphereColor="#d1d5db"
-            atmosphereAltitude={0.12}
-            polygonsData={countries}
-            polygonCapColor={() => '#f59e0b'}
-            polygonSideColor={() => '#d97706'}
-            polygonStrokeColor={() => '#b45309'}
-            polygonAltitude={0.005}
+            atmosphereColor={LAND}
+            atmosphereAltitude={0.1}
+            onGlobeReady={() => setGlobeReady(true)}
+            hexPolygonsData={countries}
+            hexPolygonResolution={3}
+            hexPolygonMargin={0.35}
+            hexPolygonUseDots
+            hexPolygonColor={() => LAND}
+            hexPolygonAltitude={0.004}
             pointsData={points}
             pointLat="lat"
             pointLng="lng"
             pointColor="color"
             pointRadius="radius"
-            pointAltitude={0.01}
+            pointAltitude="altitude"
+            pointResolution={32}
+            pointsTransitionDuration={0}
             pointLabel={tooltipHtml}
             arcsData={arcs}
             arcStartLat="startLat"
             arcStartLng="startLng"
             arcEndLat="endLat"
             arcEndLng="endLng"
-            arcColor={() => ['#166534', '#4ade80']}
-            arcDashLength={0.5}
-            arcDashGap={0.2}
-            arcStroke={0.5}
-            arcDashAnimateTime={reducedMotion ? 0 : 2000}
+            arcColor={(a: object) => ((a as ArcDatum).pulse ? PULSE : TRACK)}
+            arcAltitudeAutoScale={0.35}
+            arcStroke={(a: object) => ((a as ArcDatum).pulse ? 0.7 : 0.25)}
+            arcDashLength={(a: object) => ((a as ArcDatum).pulse ? 0.35 : 1)}
+            arcDashGap={(a: object) => ((a as ArcDatum).pulse ? 1.65 : 0)}
+            arcDashInitialGap={(a: object) => ((a as ArcDatum).pulse ? (a as ArcDatum).phase * 2 : 0)}
+            arcDashAnimateTime={(a: object) => ((a as ArcDatum).pulse ? 5000 : 0)}
+            arcsTransitionDuration={0}
             width={width}
             height={globeHeight}
           />

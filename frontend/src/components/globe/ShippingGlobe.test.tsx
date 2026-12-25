@@ -1,3 +1,6 @@
+/// <reference types="node" />
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { render, screen, waitFor } from '@testing-library/react';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import ShippingGlobe from './ShippingGlobe';
@@ -10,7 +13,7 @@ vi.mock('react-globe.gl', () => ({
       data-testid="globe-canvas"
       data-points-count={Array.isArray(props.pointsData) ? props.pointsData.length : 0}
       data-arcs-count={Array.isArray(props.arcsData) ? props.arcsData.length : 0}
-      data-arc-anim={String(props.arcDashAnimateTime)}
+      data-pulses={Array.isArray(props.arcsData) ? props.arcsData.filter((a) => a.pulse).length : 0}
     />
   )),
 }));
@@ -111,14 +114,15 @@ describe('ShippingGlobe', () => {
     expect(screen.getByRole('button', { name: 'Retry' })).toBeInTheDocument();
   });
 
-  it('renders 1 origin + N destination points and N arcs', async () => {
+  it('draws a rimmed dot per place, and a track and a pulse per destination', async () => {
     mockFetch.mockResolvedValue(geoJsonResponse);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     renderGlobe();
     await waitFor(() => {
       const globe = screen.getByTestId('globe-canvas');
-      expect(globe.dataset.pointsCount).toBe('4');
-      expect(globe.dataset.arcsCount).toBe('3');
+      expect(globe.dataset.pointsCount).toBe('8');
+      expect(globe.dataset.arcsCount).toBe('6');
+      expect(globe.dataset.pulses).toBe('3');
     });
   });
 
@@ -134,13 +138,15 @@ describe('ShippingGlobe', () => {
     });
   });
 
-  it('disables arc animation under prefers-reduced-motion', async () => {
+  it('drops the moving pulses under prefers-reduced-motion', async () => {
     mockMatchMedia(true);
     mockFetch.mockResolvedValue(geoJsonResponse);
     vi.mocked(getOrders).mockResolvedValue(fixtureOrders);
     renderGlobe();
     await waitFor(() => {
-      expect(screen.getByTestId('globe-canvas').dataset.arcAnim).toBe('0');
+      const globe = screen.getByTestId('globe-canvas');
+      expect(globe.dataset.arcsCount).toBe('3');
+      expect(globe.dataset.pulses).toBe('0');
     });
   });
 
@@ -152,4 +158,15 @@ describe('ShippingGlobe', () => {
     expect(screen.getByText(/The globe couldn't be displayed/)).toBeInTheDocument();
     expect(mockFetch).not.toHaveBeenCalled();
   });
+});
+
+it('has no degenerate rings in the map data, which would stop the land from drawing', () => {
+  const path = resolve(process.cwd(), 'public/data/countries-110m.json');
+  const { features } = JSON.parse(readFileSync(path, 'utf8'));
+  for (const { properties, geometry } of features) {
+    const polygons = geometry.type === 'Polygon' ? [geometry.coordinates] : geometry.coordinates;
+    for (const [ring] of polygons) {
+      expect(new Set(ring.map(String)).size, properties.name).toBeGreaterThan(2);
+    }
+  }
 });
