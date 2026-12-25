@@ -71,8 +71,8 @@ WITH picks AS MATERIALIZED (
 SELECT row_number() OVER (ORDER BY k.days_ago DESC, k.i) AS order_id,
        k.product_id, c.location, c.lat, c.lng, CURRENT_DATE - k.days_ago AS order_date,
        CASE WHEN k.r_platform < 0.50 THEN 'Grailed' WHEN k.r_platform < 0.72 THEN 'Depop'
-            WHEN k.r_platform < 0.87 THEN 'eBay'    WHEN k.r_platform < 0.95 THEN 'Instagram'
-            ELSE 'Website' END AS platform,
+            WHEN k.r_platform < 0.84 THEN 'eBay'    WHEN k.r_platform < 0.89 THEN 'Instagram'
+            WHEN k.r_platform < 0.95 THEN 'Website' ELSE 'Facebook Marketplace' END AS platform,
        ROUND(p.cost * 0.2, 2) AS cost_cad,                              -- ~0.20 CAD per CNY
        ROUND((35 + p.cost * 0.2 * (1.5 + 1.1 * k.r_margin))::numeric, 0) AS revenue,
        ROUND((9 + 14 * k.r_ship)::numeric, 2) AS shipping,
@@ -86,7 +86,14 @@ JOIN mock_city c ON c.n = k.city;
 INSERT INTO orders (platform, shipping, revenue, platform_fees, customer_name, shipping_location, latitude, longitude,
                     disputed, draft, order_date, delivered_date, note, external_ref)
 SELECT platform, shipping, revenue,
-       ROUND(revenue * CASE platform WHEN 'Grailed' THEN 0.12 WHEN 'eBay' THEN 0.13 ELSE 0.03 END, 2), -- rough rates
+       -- Estimated from each platform's published rates for a Canadian seller.
+       ROUND(CASE platform
+                 WHEN 'Grailed' THEN revenue * 0.11 + 1.35    -- 6% commission, 5% + US$0.98 processing (per a real sale email)
+                 WHEN 'Depop'   THEN revenue * 0.129 + 0.30   -- 10% selling fee, 2.9% + 0.30 processing
+                 WHEN 'eBay'    THEN revenue * 0.1325 + 0.40  -- final value fee + per-order fee
+                 WHEN 'Website' THEN revenue * CASE WHEN location LIKE '%CAN' THEN 0.029 ELSE 0.037 END + 0.30 -- Stripe only
+                 ELSE 0                                       -- Facebook Marketplace and Instagram: paid directly
+             END, 2),
        customer, location, lat, lng,
        order_id = 60, order_id = 163, order_date,
        CASE WHEN order_date < CURRENT_DATE - 12 THEN order_date + 8 END,

@@ -13,4 +13,6 @@ docker compose -p cashflow-mock down
 It uses the same ports as the normal stack, so stop that first.
 
 The seed (`mock/seed.sql`) has 165 orders to 30+ cities in 17 countries, 10 catalog products and
-18 one-offs, 15 of them sold.
+18 one-offs, 15 of them sold. Platform fees are estimates for a Canadian seller:
+Grailed, Depop and eBay take a commission, the website pays only Stripe, and
+Facebook Marketplace and Instagram take nothing.
