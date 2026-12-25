@@ -11,6 +11,7 @@ track profits than on paper.
 So I created this.
 
 > **Demo:** [Watch the demo video](docs/cashflow-demo.mp4) or [here](https://fpettit-portfolio.vercel.app/projects/cashflow-tracker).
+> The TikToks and view counts are mine; the sales, messages and orders are mock data.
 
 ## What I use it for
 
