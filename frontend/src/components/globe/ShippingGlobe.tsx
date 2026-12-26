@@ -167,7 +167,7 @@ export default function ShippingGlobe({ size, height = 600, onReady }: ShippingG
     };
     controls.addEventListener('start', stopAutoRotate);
     globeRef.current?.pointOfView(
-      { lat: 38, lng: -95, altitude: size ? 1.9 : 1.6 },
+      { lat: 38, lng: -95, altitude: size ? 1.9 : 2.1 },
       0,
     );
     return () => controls.removeEventListener('start', stopAutoRotate);
